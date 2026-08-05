@@ -1,0 +1,16 @@
+{
+  "type": "Item", "key": "sku",
+  "read": "shop:inventory",
+  "effects": {"shop:replenish": {"argument": "sku", "op": "add", "field": "stock", "value": 1}},
+  "fields": ["stock", "zone", "requested"], "visible": ["stock", "zone", "requested"],
+  "focus": {"ambient": "Restock the requested ambient item", "cold": "Restock the requested cold item"},
+  "turns": 4, "calls": 12,
+  "checks": [
+    {"name": "ambient", "kind": "query", "spec":
+      ["exists", ["filter", ["lookup", "Item"], ["and", ["compare","zone","eq","ambient"], ["compare","requested","eq",true], ["compare","stock","eq",1]]]]},
+    {"name": "cold", "kind": "query", "spec":
+      ["exists", ["filter", ["lookup", "Item"], ["and", ["compare","zone","eq","cold"], ["compare","requested","eq",true], ["compare","stock","eq",1]]]]},
+    {"name": "capacity", "kind":"shacl", "invariant":true,
+     "spec":"@prefix sh: <http://www.w3.org/ns/shacl#> . [] a sh:NodeShape ; sh:targetClass <urn:oak:type:Item> ; sh:property [ sh:path <urn:oak:property:stock> ; sh:minCount 1 ; sh:maxCount 1 ; sh:maxInclusive 1 ] ."}
+  ]
+}
