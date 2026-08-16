@@ -45,3 +45,26 @@ The other nine primitives control a run. The table describes the available inter
 | `evaluate` | Check the goals and the conditions that must stay true. |
 
 The simulated server supplied two tools. `shop:inventory` read the table. `shop:replenish` added one unit to an item. A stock rule prevented an update above one unit. The software checked the predicted inventory before each write and read the inventory again after the write.
+
+## Changes to a schedule
+
+| Change | Effect |
+| --- | --- |
+| `split` | Assign some goals to a first loop and the remaining goals to a second loop. Start each loop with an empty action history. |
+| `merge` | Combine two adjacent loops and their goals. |
+| `compact` | Keep only the last action and its observed result in the history. |
+| `guard` | Protect a specified goal once it passes its check. |
+| `view` | Prefer actions that the software predicts will complete a specified goal. If none qualify, show all permitted actions. |
+
+The proposal cannot change the tools, permissions, goals, checks or limits. In this test, both loops shared a total of four model turns and 12 MCP calls.
+
+## How the controller makes a decision
+
+The controller compares the same inputs and model in both schedules. It runs each case twice and reverses the order of the schedules on the second comparison.
+
+1. Check that all comparisons are complete. Stop if inputs differ or an outcome is unknown.
+2. Require the proposed schedule to pass each case and all final checks.
+3. Compare failures, denied actions, model calls, tool calls and observation bytes, in that order. The first difference determines which schedule has the lower count.
+4. Require a lower count in each run order for both training and development. In each group, at least one improved case must use the change.
+
+For a split, both loops must take a step for the change to count as used. A tie keeps the previous schedule.
