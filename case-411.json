@@ -1,0 +1,149 @@
+{
+  "description": "Selected fields from the first paired comparison for training case 411. Hashes identify the original local records.",
+  "experiment": "warehouse_pressure",
+  "archive": "operators-pressure-01",
+  "run_event_head_sha256": "897d35c0d5148c3993e520989763a2e6a9c6a35425429999dd9de3348584a2d2",
+  "cases": {
+    "development": [
+      "511",
+      "512"
+    ],
+    "train": [
+      "411",
+      "412"
+    ],
+    "test": [
+      "611",
+      "612"
+    ]
+  },
+  "limit_bytes_per_observation": 512,
+  "actor": {
+    "provider": "ollama",
+    "name": "qwen3:8b-q4_K_M",
+    "context_length": 8192
+  },
+  "reviews": [
+    {
+      "role": "diagnostic_judge",
+      "models": [
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash"
+      ],
+      "status": "VALIDATED"
+    },
+    {
+      "role": "operator_proposer",
+      "models": [
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash"
+      ],
+      "status": "VALIDATED"
+    }
+  ],
+  "proposal": {
+    "edits": [
+      {
+        "operator": 0,
+        "kind": "split",
+        "goals": [
+          "ambient"
+        ]
+      }
+    ]
+  },
+  "case": "411",
+  "split": "train",
+  "shared_initial_state_sha256": "e7d2d30dd26c4850e61670867f67976f7db30bd45ee772f4358aae6905f27981",
+  "one_loop": {
+    "source_sha256": "07fef455ea6c0d774f3668c1d74a3a134fdbbea3374f724396d9eabfd9a8bdf7",
+    "schedule": [
+      [
+        "ambient",
+        "cold"
+      ]
+    ],
+    "steps": [
+      {
+        "turn": 1,
+        "input_bytes": 475,
+        "choices_available": 2,
+        "model_called": true,
+        "write_verified": true,
+        "goals_after": {
+          "ambient": "PASS",
+          "capacity": "PASS",
+          "cold": "FAIL"
+        }
+      },
+      {
+        "turn": 2,
+        "input_bytes": 573,
+        "choices_available": 1,
+        "model_called": false,
+        "write_verified": null,
+        "goals_after": null
+      }
+    ],
+    "counts": {
+      "model_calls": 1,
+      "tokens": 203,
+      "tool_calls": 5,
+      "writes": 1
+    },
+    "stop": "CONTEXT_LIMIT",
+    "result": "FAIL"
+  },
+  "two_loops": {
+    "source_sha256": "67734230fb4bfeecf239ad92b82d9e25ae8b584ba131138d1872d4301ed2ffe9",
+    "schedule": [
+      [
+        "ambient"
+      ],
+      [
+        "cold"
+      ]
+    ],
+    "steps": [
+      {
+        "turn": 1,
+        "input_bytes": 440,
+        "choices_available": 2,
+        "model_called": true,
+        "write_verified": true,
+        "goals_after": {
+          "ambient": "PASS",
+          "capacity": "PASS",
+          "cold": "FAIL"
+        }
+      },
+      {
+        "turn": 2,
+        "input_bytes": 303,
+        "choices_available": 1,
+        "model_called": true,
+        "write_verified": true,
+        "goals_after": {
+          "ambient": "PASS",
+          "capacity": "PASS",
+          "cold": "PASS"
+        }
+      }
+    ],
+    "counts": {
+      "model_calls": 2,
+      "tokens": 345,
+      "tool_calls": 8,
+      "writes": 2
+    },
+    "stop": "COMPLETE",
+    "result": "PASS"
+  },
+  "batch_decision": "ACCEPTED",
+  "batch_source_sha256": "8a74bac767d98b0d1166af450728a86934a4e477771446e556e753f126d96b36",
+  "notes": [
+    "A null result means the step stopped before dispatch.",
+    "Token counts include Qwen input and output. They exclude the two Gemini calls.",
+    "The decision used the training and development comparisons in both orders."
+  ]
+}
