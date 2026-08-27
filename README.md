@@ -48,3 +48,12 @@ The controller assigned the `ambient` goal to the first loop. It assigned the re
 **Two loops.** The second loop used the inventory that the software verified after the first update. Its observation omitted the first loop's action history. Both updates passed verification. The extra model call increased the total token count.
 
 Ollama ran `qwen3:8b-q4_K_M` in both schedules. The counts exclude the two Gemini calls. Each Gemini call reported `gemini-3.8-flash` and the router `gemini-3.5-flash-lite`.
+
+## Limits of the test
+
+- The developers chose the 512-byte limit after measuring the original inputs. They also restricted the choices to the two requested items.
+- The test used two training cases, two development cases and two reserved cases. The cases varied item identifiers and row order. Repeating a case did not add a new task.
+- The controller accepted the split for this experiment. It locked the schedule before it ran the two reserved cases. The original failed runs stayed in the record.
+- The split changed both the goal description and the action history. The test did not measure their effects separately.
+
+The test gives no estimate of how often this problem occurs under normal input limits. Other tasks and models still need testing.
