@@ -1,12 +1,16 @@
 # Kernel primitives and schedule changes
 
-The kernel is the software that reads the inventory, checks actions and verifies each change. A **primitive** is one operation that the kernel provides.
+The **kernel** reads the inventory, checks actions and verifies each change. A **primitive** is one operation that the kernel provides.
 
-The kernel defines 28 primitives. The meta-harness has a separate list of five changes it can make to a schedule. The inventory test used only one of those changes, `split`.
+The prototype defines 28 primitives. Of these, 19 query the graph and nine control a run. The [five schedule edits](#changes-to-a-schedule) belong to the outer loop. The [inventory experiment](README.md) tested one edit, `split`.
+
+## How to read the counts
+
+[Appendix B of the OaK paper](https://arxiv.org/html/2608.22974v1#A2) lists nine public operators. The paper and this prototype group operations differently. For example, OaK provides one aggregation operator. This kernel exposes `count`, `sum`, `min`, `max` and `group_by` separately.
 
 ## Queries on observed data
 
-These 19 primitives read data from the current observation. A query cannot change the inventory or call a tool.
+These primitives read the current inventory graph. A query cannot change the inventory or call a tool.
 
 | Function | Primitives | What they do |
 | --- | --- | --- |
@@ -14,7 +18,7 @@ These 19 primitives read data from the current observation. A query cannot chang
 | Test conditions | `filter`, `compare`, `exists` | Keep matching records, compare values or check for a field or a match. |
 | Follow relationships | `join`, `traverse` | Match records by field value or follow a link between records. |
 | Combine sets | `union`, `intersection`, `difference` | Find all identifiers, common identifiers or identifiers in the first set only. |
-| Summarize records | `count`, `sum`, `min`, `max`, `group_by` | Count records, calculate a total, find an extreme value or group records by a field. |
+| Summarise records | `count`, `sum`, `min`, `max`, `group_by` | Count records, calculate a total, find the lowest or highest value or group records by a field. |
 | Combine conditions | `and`, `or`, `not` | Require all conditions, require at least one condition or reverse a condition. |
 
 The two inventory checks use five of these primitives. For example, the cold storage check uses this expression from the [task configuration](warehouse.json).
@@ -26,11 +30,13 @@ The two inventory checks use five of these primitives. For example, the cold sto
           ["compare", "stock", "eq", 1]]]]
 ```
 
-The check passes if a requested item in cold storage has one unit in stock. A separate final check compares all eight inventory records with the expected inventory.
+The check passes if at least one requested item in cold storage has one unit in stock. Each test case had exactly one requested item in that zone.
+
+This check alone would miss an update to an unrelated item. A separate final check compares all eight records with the expected inventory.
 
 ## Operations during a run
 
-The other nine primitives control a run. The table describes the available interface. The software can also call the underlying functions directly.
+The kernel provides these operations to the host software. In the inventory test, Qwen selected an action by its index in a list of permitted choices.
 
 | Primitive | Function |
 | --- | --- |
@@ -44,7 +50,9 @@ The other nine primitives control a run. The table describes the available inter
 | `react` | Run the loops in the specified order. |
 | `evaluate` | Check the goals and the conditions that must stay true. |
 
-The simulated server supplied two tools. `shop:inventory` read the table. `shop:replenish` added one unit to an item. A stock rule prevented an update above one unit. The software checked the predicted inventory before each write and read the inventory again after the write.
+The simulated server supplied two tools. `shop:inventory` read the table. `shop:replenish` added one unit to an item.
+
+The kernel predicted the effect of each choice before it showed the list to Qwen. After the first update, a second write to the same item would have raised its stock to two. The kernel removed that choice because the stock limit was one.
 
 ## Changes to a schedule
 
@@ -56,15 +64,22 @@ The simulated server supplied two tools. `shop:inventory` read the table. `shop:
 | `guard` | Protect a specified goal once it passes its check. |
 | `view` | Prefer actions that the software predicts will complete a specified goal. If none qualify, show all permitted actions. |
 
-The proposal cannot change the tools, permissions, goals, checks or limits. In this test, both loops shared a total of four model turns and 12 MCP calls.
+A proposal can reassign existing goals. It cannot add a goal or change the tools, permissions, checks or execution limits.
 
 ## How the controller makes a decision
 
-The controller compares the same inputs and model in both schedules. It runs each case twice and reverses the order of the schedules on the second comparison.
+The controller runs each training and development case under both schedules. It resets the inventory before each run. It then repeats the comparison with the schedules in reverse order.
 
-1. Check that all comparisons are complete. Stop if inputs differ or an outcome is unknown.
-2. Require the proposed schedule to pass each case and all final checks.
-3. Compare failures, denied actions, model calls, tool calls and observation bytes, in that order. The first difference determines which schedule has the lower count.
-4. Require a lower count in each run order for both training and development. In each group, at least one improved case must use the change.
+Each pair must use the same initial state, inputs and model. An incomplete pair or an unknown outcome blocks acceptance. The proposed schedule must pass every case and every final check.
 
-For a split, both loops must take a step for the change to count as used. A tie keeps the previous schedule.
+The controller compares the totals in this order.
+
+1. Failed runs
+2. Actions the software denied
+3. Model calls
+4. Tool calls
+5. Bytes in the observations
+
+The first unequal total decides the comparison. The lower total wins. A tie keeps the current schedule. The controller records token counts separately and does not use them to select the schedule.
+
+The proposed schedule must win in both orders on the training cases and again on the development cases. Each of those four comparisons must include an improved case that used the edit. For a split, both loops must take a step.
