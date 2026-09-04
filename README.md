@@ -1,59 +1,75 @@
-# A meta-harness for ReAct loops
+# A meta-harness for ReAct agents
 
-This prototype compares one ReAct loop with two loops that run in sequence. The test used six cases of one simulated inventory task. **The meta-harness still needs validation on a large scale.**
+During a run, the agent chooses the next action. Between runs, the meta-harness tests whether a different schedule helps the agent complete the task.
 
-## How the meta-harness works
+A **schedule** assigns goals to one or more ReAct loops. It also controls how much action history each loop can use.
 
-A ReAct loop gives a model the current observations and a choice of actions. The model selects an action. The software checks the action. If permitted, it runs the action and reads the result.
+This case study covers six variations of one simulated inventory task. **The method still needs validation on a larger scale.**
 
-The **meta-harness** tests changes to the schedule between runs. The schedule specifies which goals each loop must complete and the order of the loops.
+## Two levels of control
 
-1. **Set the task.** The developers specify the [goals, tools, permissions, checks and limits](warehouse.json). The initial schedule assigns both goals to one loop.
-2. **Record the runs.** Qwen selects actions. The software records the available choices, input sizes, verified changes and reasons for stopping.
-3. **Review the records.** One Gemini call examines two training records. A separate Gemini call proposes a change from five predefined options.
-4. **Compare the schedules.** The controller starts each run with a fresh copy of the inventory. It tests both schedules in both orders on the training and development cases.
-5. **Select a schedule.** The controller checks that the proposed schedule passes each case and improves the measured results in both orders. A tie keeps the original schedule. An unknown result blocks the change.
+The design draws on [bilevel optimisation](https://arxiv.org/abs/1705.06270). The controller evaluates a schedule by running the agent under that schedule and checking the outcome.
 
-The [primitive reference](PRIMITIVES.md) lists the 28 kernel operations, the five schedule changes and the acceptance checks.
+| Level | Decision | How the software checks it |
+| --- | --- | --- |
+| Inner loop | Qwen selects an action under a fixed schedule. | The kernel checks permission, executes the action and reads the inventory again to verify the result. |
+| Outer loop | The controller selects a schedule for later runs. | It compares the current and proposed schedules on fresh copies of the same cases. |
 
-## Inventory case 411
+The controller compares observed runs. It does not solve for the best possible sequence of actions under each schedule.
 
-This comparison uses selected fields from two saved runs. Both runs started with the same inventory.
+**Both loops in a split operate at the inner level.** They execute the task in sequence. The outer loop decides whether to keep the split.
 
-The order in this [training case](case-411.json) required one item from each of two storage zones. One zone held goods at room temperature (`ambient`). The other held refrigerated goods (`cold`). Both items had zero stock.
+## How this relates to OaK
 
-The task was to add one unit to each requested item and leave the other six items unchanged.
+Zhang et al. introduce *Ontology as a Kernel* (OaK) in [*Toward Effective and Reliable LLM Agents via Dynamic Ontology*, Section 3](https://arxiv.org/html/2608.22974v1#S3). OaK uses task feedback to refine a schema and the functions that operate on a graph of observed facts.
 
-The test software limited each JSON observation to **512 bytes**. This limit applied before each call to Qwen. Qwen had a separate context window of 8,192 tokens.
+This prototype also separates the schema, the observed facts and the operations on those facts. The schema defines `stock` as a property of an `Item`. The kernel reads its value from the inventory. It uses that value to exclude actions that would raise stock above one unit.
 
-Two training runs stopped at this limit. Gemini proposed a split between runs.
+The [inventory schema, tools and checks](warehouse.json) stayed fixed. The meta-harness could change only the schedule. The [primitive reference](PRIMITIVES.md) explains the 28 kernel operations and the five permitted schedule edits.
+
+## Why the second action never ran
+
+In [training case 411](case-411.json), the agent had to restock two items. One was in ambient storage and one was in cold storage. Each needed one unit. The other six items had to stay unchanged.
+
+The test software imposed a **512-byte limit** on each JSON observation. The observation included the task, current goals, remaining turns, action history and available choices. The software checked its size before calling Qwen.
+
+After the first update, only one permitted action remained. The next observation included the first action and its result. At 573 bytes, it exceeded the limit by 61 bytes. The software stopped before Qwen could select the remaining action.
+
+### The proposed change
+
+A Gemini call identified the same stop condition in two training runs. A separate Gemini call proposed this edit to the first loop, numbered `0`.
 
 ```json
 {"edits":[{"operator":0,"kind":"split","goals":["ambient"]}]}
 ```
 
-The controller assigned the `ambient` goal to the first loop. It assigned the remaining goal, `cold`, to the second loop. Each loop started with an empty action history. The loops shared the inventory and the original limits on model and tool calls.
+The first loop took the `ambient` goal. The second took the remaining goal, `cold`. Each loop started with an empty action history. Both shared the same inventory and a total limit of four model turns and 12 tool calls.
 
-| First comparison for case 411 | One loop | Two loops in sequence |
+The kernel used the verified inventory to build the second loop's list of choices. With one goal and no action history, the observation occupied 303 bytes.
+
+### First comparison for case 411
+
+| Measurement | One loop | Two sequential loops |
 | --- | ---: | ---: |
 | First observation | 475 bytes | 440 bytes |
 | Second observation | 573 bytes | 303 bytes |
 | Calls to Qwen | 1 | 2 |
 | Tool calls, including reads | 5 | 8 |
-| Verified stock updates | 1 | 2 |
+| Verified stock updates | 1 of 2 | 2 of 2 |
 | Qwen input and output tokens | 203 | 345 |
 
-**One loop.** The second observation included the first action and its result. It exceeded the limit by 61 bytes. The software stopped before the second model call. The cold item still had zero stock.
+The largest observation fell from 573 to 440 bytes. The run used **142 more tokens** because Qwen made a second decision. The token counts exclude the two Gemini calls.
 
-**Two loops.** The second loop used the inventory that the software verified after the first update. Its observation omitted the first loop's action history. Both updates passed verification. The extra model call increased the total token count.
+### Why the controller kept the split
 
-Ollama ran `qwen3:8b-q4_K_M` in both schedules. The counts exclude the two Gemini calls. Each Gemini call reported `gemini-3.8-flash` and the router `gemini-3.5-flash-lite`.
+The controller compared both schedules on two training cases and two development cases. It repeated each comparison in reverse order. That gave eight comparisons across four distinct cases.
 
-## Limits of the test
+The [acceptance rule](PRIMITIVES.md#how-the-controller-makes-a-decision) gives task completion priority over cost. The original schedule stopped after one update in all eight runs. The split completed both updates in all eight runs. The controller then locked the schedule before testing the two reserved cases.
 
-- The developers chose the 512-byte limit after measuring the original inputs. They also restricted the choices to the two requested items.
-- The test used two training cases, two development cases and two reserved cases. The cases varied item identifiers and row order. Repeating a case did not add a new task.
-- The controller accepted the split for this experiment. It locked the schedule before it ran the two reserved cases. The original failed runs stayed in the record.
-- The split changed both the goal description and the action history. The test did not measure their effects separately.
+## Limits of the evidence
 
-The test gives no estimate of how often this problem occurs under normal input limits. Other tasks and models still need testing.
+- **Input limit.** The developers chose the limit after measuring the original observations. The test did not measure the capacity of Qwen's 8,192-token context window.
+- **Task variation.** The cases changed item identifiers and row order. The software restricted the choices to the two requested items.
+- **Cause.** The split changed both the goal text and the action history. The experiment did not isolate the effect of either change.
+
+This repository contains the [task configuration](warehouse.json), [primitive reference](PRIMITIVES.md) and [selected records for case 411](case-411.json). The records identify the models and the original runs. The execution software and full run archive are separate.
