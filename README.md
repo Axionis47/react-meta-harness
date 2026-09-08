@@ -1,14 +1,31 @@
-# A meta-harness for ReAct agents
+# An ontology kernel as a service for ReAct agents
 
-During a run, the agent chooses the next action. Between runs, the meta-harness tests whether a different schedule helps the agent complete the task.
+We built a local service that checks which actions a ReAct agent can take and verifies what each action changes.
 
-A **schedule** assigns goals to one or more ReAct loops. It also controls how much action history each loop can use.
+**Our design reference is Ontology as a Kernel (OaK).** In [*Toward Effective and Reliable LLM Agents via Dynamic Ontology*, Section 3](https://arxiv.org/html/2608.22974v1#S3), Zhang et al. use task feedback to refine a schema and the functions that operate on observed facts.
 
-This case study covers six variations of one simulated inventory task. **The method still needs validation on a larger scale.**
+**The ReAct loop split is our experiment.** We kept the [inventory schema, tools and checks](warehouse.json) fixed. We tested whether two sequential loops could complete a task under a 512-byte limit per observation. The loops shared verified inventory data and kept separate action histories.
+
+We tested six variants of one simulated inventory task. The split still needs validation on a larger scale.
+
+## How the kernel service works
+
+The host sets the tools, permissions and limits. A client sends one JSON request per line to a local process. The client can list the primitives, run a training case or inspect a saved run.
+
+A **primitive** is one operation that the kernel provides to the host. Our prototype defines 28 primitives.
+
+| Group | Example from the inventory task |
+| --- | --- |
+| [19 graph queries](PRIMITIVES.md#queries-on-observed-data) | The kernel combines `lookup`, `filter`, `compare`, `and` and `exists` to check whether the requested cold item has one unit in stock. |
+| [9 operations that control a run](PRIMITIVES.md#operations-during-a-run) | `observe` reads the inventory. `execute` checks permission, calls the tool and reads the inventory again. `evaluate` checks the goals and the stock limit. |
+
+Qwen selects an action by number from a list of permitted choices. The kernel calls `shop:replenish` to add one unit. It then calls `shop:inventory` to check the new stock level. The kernel excludes a second update to that item because it would exceed the one-unit limit.
 
 ## Two levels of control
 
-The design draws on [bilevel optimisation](https://arxiv.org/abs/1705.06270). The controller evaluates a schedule by running the agent under that schedule and checking the outcome.
+A **schedule** assigns goals to ReAct loops and sets how much action history each loop can use. Between runs, the **meta-harness** can test [five types of schedule edits](PRIMITIVES.md#changes-to-a-schedule). This experiment used only `split`.
+
+The design draws on [bilevel optimisation](https://arxiv.org/abs/1705.06270).
 
 | Level | Decision | How the software checks it |
 | --- | --- | --- |
@@ -18,14 +35,6 @@ The design draws on [bilevel optimisation](https://arxiv.org/abs/1705.06270). Th
 The controller compares observed runs. It does not solve for the best possible sequence of actions under each schedule.
 
 **Both loops in a split operate at the inner level.** They execute the task in sequence. The outer loop decides whether to keep the split.
-
-## How this relates to OaK
-
-Zhang et al. introduce *Ontology as a Kernel* (OaK) in [*Toward Effective and Reliable LLM Agents via Dynamic Ontology*, Section 3](https://arxiv.org/html/2608.22974v1#S3). OaK uses task feedback to refine a schema and the functions that operate on a graph of observed facts.
-
-This prototype also separates the schema, the observed facts and the operations on those facts. The schema defines `stock` as a property of an `Item`. The kernel reads its value from the inventory. It uses that value to exclude actions that would raise stock above one unit.
-
-The [inventory schema, tools and checks](warehouse.json) stayed fixed. The meta-harness could change only the schedule. The [primitive reference](PRIMITIVES.md) explains the 28 kernel operations and the five permitted schedule edits.
 
 ## Why the second action never ran
 
@@ -72,4 +81,6 @@ The [acceptance rule](PRIMITIVES.md#how-the-controller-makes-a-decision) gives t
 - **Task variation.** The cases changed item identifiers and row order. The software restricted the choices to the two requested items.
 - **Cause.** The split changed both the goal text and the action history. The experiment did not isolate the effect of either change.
 
-This repository contains the [task configuration](warehouse.json), [primitive reference](PRIMITIVES.md) and [selected records for case 411](case-411.json). The records identify the models and the original runs. The execution software and full run archive are separate.
+## Repository contents
+
+This repository contains the [task configuration](warehouse.json), [primitive reference](PRIMITIVES.md) and [selected records for case 411](case-411.json). The records identify the models and the original runs. We keep the service implementation and full run archive separately.
