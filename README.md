@@ -23,20 +23,22 @@ Qwen selects an action by number from a list of permitted choices. The kernel ca
 
 ## Two levels of control
 
-A **schedule** assigns goals to ReAct loops and sets how much action history each loop can use. Between runs, the **meta-harness** can test [five types of schedule edits](PRIMITIVES.md#changes-to-a-schedule). This experiment used only `split`.
+A **schedule** assigns goals to ReAct loops and sets how much action history each loop can use. The **meta-harness** is the controller that tests changes to this schedule between runs. Of the [five available edits](PRIMITIVES.md#changes-to-a-schedule), we tested only `split`.
 
-The design draws on [bilevel optimisation](https://arxiv.org/abs/1705.06270).
+The design draws on [bilevel optimisation](https://arxiv.org/abs/1705.06270). The controller scores a schedule by running the agent under that schedule. It does not solve for an optimal sequence of actions.
 
 | Level | Decision | How the software checks it |
 | --- | --- | --- |
-| Inner loop | Qwen selects an action under a fixed schedule. | The kernel checks permission, executes the action and reads the inventory again to verify the result. |
-| Outer loop | The controller selects a schedule for later runs. | It compares the current and proposed schedules on fresh copies of the same cases. |
+| Inner level | Qwen selects an action under a fixed schedule. | The kernel checks the observed change against the predicted change. |
+| Outer level | The controller selects a schedule for later runs. | It compares the current and proposed schedules on fresh copies of the same cases. |
 
-The controller compares observed runs. It does not solve for the best possible sequence of actions under each schedule.
+## How the split differs from spawning subagents
 
-**Both loops in a split operate at the inner level.** They execute the task in sequence. The outer loop decides whether to keep the split.
+**Both ReAct loops run at the inner level.** The controller sets the schedule before the run starts. When the first loop meets its goal, the runtime starts the second loop with an empty action history. The model, verified inventory and remaining budget carry over.
 
-## Why the second action never ran
+**The difference is delegation.** In [Claude Code's subagent workflow](https://code.claude.com/docs/en/sub-agents#chain-subagents), for example, a parent assigns work to a separate agent and receives its result. Subagents can also run in sequence. Our runtime created no child agent. We did not compare performance with subagents.
+
+## Why one loop stopped in case 411
 
 In [training case 411](case-411.json), the agent had to restock two items. One was in ambient storage and one was in cold storage. Each needed one unit. The other six items had to stay unchanged.
 
@@ -52,9 +54,9 @@ A Gemini call identified the same stop condition in two training runs. A separat
 {"edits":[{"operator":0,"kind":"split","goals":["ambient"]}]}
 ```
 
-The first loop took the `ambient` goal. The second took the remaining goal, `cold`. Each loop started with an empty action history. Both shared the same inventory and a total limit of four model turns and 12 tool calls.
+The edit assigned `ambient` to the first loop and `cold` to the second. The total budget stayed at four model turns and 12 tool calls for the entire run.
 
-The kernel used the verified inventory to build the second loop's list of choices. With one goal and no action history, the observation occupied 303 bytes.
+The kernel had already verified that the ambient item had one unit in stock. It offered only the cold item to Qwen. With one goal and no prior action history, the second observation occupied 303 bytes. Qwen could now select the remaining action.
 
 ### First comparison for case 411
 
@@ -67,7 +69,7 @@ The kernel used the verified inventory to build the second loop's list of choice
 | Verified stock updates | 1 of 2 | 2 of 2 |
 | Qwen input and output tokens | 203 | 345 |
 
-The largest observation fell from 573 to 440 bytes. The run used **142 more tokens** because Qwen made a second decision. The token counts exclude the two Gemini calls.
+The split kept both observations under the limit. The two-loop run used **142 more tokens and three more tool calls**. The token counts exclude the two Gemini calls.
 
 ### Why the controller kept the split
 
@@ -77,9 +79,10 @@ The [acceptance rule](PRIMITIVES.md#how-the-controller-makes-a-decision) gives t
 
 ## Limits of the evidence
 
-- **Input limit.** The developers chose the limit after measuring the original observations. The test did not measure the capacity of Qwen's 8,192-token context window.
+- **Input limit.** We chose the limit after measuring the original observations. The test did not measure the capacity of Qwen's 8,192-token context window.
 - **Task variation.** The cases changed item identifiers and row order. The software restricted the choices to the two requested items.
 - **Cause.** The split changed both the goal text and the action history. The experiment did not isolate the effect of either change.
+- **Service interface.** The test called the meta-harness directly. It did not measure the local service interface.
 
 ## Repository contents
 
