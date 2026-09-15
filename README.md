@@ -1,18 +1,22 @@
 # An ontology kernel as a service for ReAct agents
 
-We built a local service that checks which actions a ReAct agent can take and verifies what each action changes.
+This is a small experiment I wanted to try after reading the [OaK paper](https://arxiv.org/html/2608.22974v1#S3) and learning about [bilevel optimisation](https://arxiv.org/abs/1705.06270).
 
-**Our design reference is Ontology as a Kernel (OaK).** In [*Toward Effective and Reliable LLM Agents via Dynamic Ontology*, Section 3](https://arxiv.org/html/2608.22974v1#S3), Zhang et al. use task feedback to refine a schema and the functions that operate on observed facts.
+I gave a ReAct agent two items to restock. Once the kernel had checked the first update, could the agent finish the job without seeing the first action again?
 
-**The ReAct loop split is our experiment.** We kept the [inventory schema, tools and checks](warehouse.json) fixed. We tested whether two sequential loops could complete a task under a 512-byte limit per observation. The loops shared verified inventory data and kept separate action histories.
+I split one ReAct loop into two, one for each item. The second loop used the updated inventory and started with an empty action history.
 
-We tested six variants of one simulated inventory task. The split still needs validation on a larger scale.
+I think it was a reasonable first test, but it wasn't perfect. I changed both the goal text and the action history, so I can't tell how much each change helped.
 
 ## How the kernel service works
 
+I used *Ontology as a Kernel* (OaK) as a design reference. In *Toward Effective and Reliable LLM Agents via Dynamic Ontology*, Zhang et al. use task feedback to refine a schema and the functions that operate on observed facts.
+
+I built a local service that checks which actions an agent can take and verifies what each action changes. For the loop split, I kept the [inventory schema, tools and checks](warehouse.json) fixed.
+
 The host sets the tools, permissions and limits. A client sends one JSON request per line to a local process. The client can list the primitives, run a training case or inspect a saved run.
 
-A **primitive** is one operation that the kernel provides to the host. Our prototype defines 28 primitives.
+A **primitive** is one operation that the kernel provides to the host. The prototype defines 28 primitives.
 
 | Group | Example from the inventory task |
 | --- | --- |
@@ -23,9 +27,9 @@ Qwen selects an action by number from a list of permitted choices. The kernel ca
 
 ## Two levels of control
 
-A **schedule** assigns goals to ReAct loops and sets how much action history each loop can use. The **meta-harness** is the controller that tests changes to this schedule between runs. Of the [five available edits](PRIMITIVES.md#changes-to-a-schedule), we tested only `split`.
+A **schedule** assigns goals to ReAct loops and sets how much action history each loop can use. The **meta-harness** is the controller that tests changes to this schedule between runs. Of the [five available edits](PRIMITIVES.md#changes-to-a-schedule), I tested only `split`.
 
-The design draws on [bilevel optimisation](https://arxiv.org/abs/1705.06270). The controller scores a schedule by running the agent under that schedule. It does not solve for an optimal sequence of actions.
+I borrowed the idea of two levels of decisions from bilevel optimisation. The controller scores a schedule by running the agent under that schedule. It does not solve for an optimal sequence of actions.
 
 | Level | Decision | How the software checks it |
 | --- | --- | --- |
@@ -36,7 +40,7 @@ The design draws on [bilevel optimisation](https://arxiv.org/abs/1705.06270). Th
 
 **Both ReAct loops run at the inner level.** The controller sets the schedule before the run starts. When the first loop meets its goal, the runtime starts the second loop with an empty action history. The model, verified inventory and remaining budget carry over.
 
-**The difference is delegation.** In [Claude Code's subagent workflow](https://code.claude.com/docs/en/sub-agents#chain-subagents), for example, a parent assigns work to a separate agent and receives its result. Subagents can also run in sequence. Our runtime created no child agent. We did not compare performance with subagents.
+**The difference is delegation.** In [Claude Code's subagent workflow](https://code.claude.com/docs/en/sub-agents#chain-subagents), for example, a parent assigns work to a separate agent and receives its result. Subagents can also run in sequence. In my test, the runtime created no child agent. I did not compare performance with subagents.
 
 ## Why one loop stopped in case 411
 
@@ -79,11 +83,12 @@ The [acceptance rule](PRIMITIVES.md#how-the-controller-makes-a-decision) gives t
 
 ## Limits of the evidence
 
-- **Input limit.** We chose the limit after measuring the original observations. The test did not measure the capacity of Qwen's 8,192-token context window.
+I tested six variants of one simulated inventory task. The split still needs validation on a larger scale and on different tasks.
+
+- **Input limit.** I chose the 512-byte limit after measuring the original observations. The test did not measure the capacity of Qwen's 8,192-token context window.
 - **Task variation.** The cases changed item identifiers and row order. The software restricted the choices to the two requested items.
-- **Cause.** The split changed both the goal text and the action history. The experiment did not isolate the effect of either change.
 - **Service interface.** The test called the meta-harness directly. It did not measure the local service interface.
 
 ## Repository contents
 
-This repository contains the [task configuration](warehouse.json), [primitive reference](PRIMITIVES.md) and [selected records for case 411](case-411.json). The records identify the models and the original runs. We keep the service implementation and full run archive separately.
+This repository contains the [task configuration](warehouse.json), [primitive reference](PRIMITIVES.md) and [selected records for case 411](case-411.json). The records identify the models and the original runs. I keep the service implementation and full run archive separately.
