@@ -1,0 +1,159 @@
+{
+  "description": "Selected records from two independent inventory experiments. Hashes identify the original local records.",
+  "notes": [
+    "Each edit was tested against its own copy of the original schedule. The totals cover four cases in both execution orders.",
+    "RETAINED means that the controller kept the original schedule for that comparison.",
+    "Observation sizes include inputs that exceeded the limit. Token counts include only Qwen input and output.",
+    "The reserved results compare the original schedule (B) with the active schedule (C). They exclude other benchmark controls."
+  ],
+  "standard": {
+    "experiment": "warehouse",
+    "archive": "operators-live-01",
+    "run_event_head_sha256": "b85f0cd1633d68ecb748ce41922ede53bedee077c82d25e4ce2d18add10549e4",
+    "batch_source_sha256": "f4afd7a14f229b5834eb7e7832dd8172fcf70ec00a7c4237a09d4fa6708dc897",
+    "test_source_sha256": "bd0af868d609fa796c1ba8c09dd8114c02b3c2a3291542242a452ca954c001ef",
+    "cases": {"development": ["203", "204"], "train": ["101", "102"], "test": ["305", "306"]},
+    "actor": "qwen3:8b-q4_K_M",
+    "review_models": ["gemini-3.5-flash-lite", "gemini-3.8-flash"],
+    "diagnostic_response": {
+      "operator": 0,
+      "citations": ["T1", "T2"],
+      "reason": "Operator 0 sequentially executes shop:replenish across two separate model calls to satisfy ambient and cold independently, incurring an unnecessary second model call and growing prompt size from 1009 to 1107 context bytes."
+    },
+    "original_schedule_sha256": "e8c7e087f9896b4797882513914974485d6c134d53554a94e3615c8704cd8567",
+    "comparisons": [
+      {
+        "edit": {"goals": ["ambient", "cold"], "kind": "view", "operator": 0},
+        "candidate_sha256": "9aec49c1ff567eabc30f91c2f3c691cb7efd5442a189c814d1c07422f336c110",
+        "decision": "ACCEPTED",
+        "before": {"episodes": 8, "passed": 8, "denials": 0, "model_calls": 16, "tool_calls": 64, "context_bytes": 16928, "tokens": 6336},
+        "after": {"episodes": 8, "passed": 8, "denials": 0, "model_calls": 16, "tool_calls": 64, "context_bytes": 8384, "tokens": 3456},
+        "first_pair": {
+          "case": "101",
+          "before": {
+            "source_sha256": "aa9d66e9554b4316f456e7838af1e3da42ef1c46c1e5bebcf292f0be32c3d394",
+            "choices_per_step": [6, 5],
+            "bytes_per_step": [1009, 1107],
+            "history_steps_omitted": [0, 0],
+            "model_calls": 2,
+            "tool_calls": 8,
+            "tokens": 792,
+            "result": "PASS"
+          },
+          "after": {
+            "source_sha256": "7423fb23e29f9e466b151c26e66867d0e418b809fb085e162723d761db975e8d",
+            "choices_per_step": [2, 1],
+            "bytes_per_step": [475, 573],
+            "history_steps_omitted": [0, 0],
+            "model_calls": 2,
+            "tool_calls": 8,
+            "tokens": 432,
+            "result": "PASS"
+          }
+        }
+      },
+      {
+        "edit": {"goals": [], "kind": "compact", "operator": 0},
+        "candidate_sha256": "8a32327832c0b1658a973185cf86eb5abaacfcd02f2523ed2ff657d8d2ef20d9",
+        "decision": "RETAINED",
+        "before": {"episodes": 8, "passed": 8, "denials": 0, "model_calls": 16, "tool_calls": 64, "context_bytes": 16928, "tokens": 6336},
+        "after": {"episodes": 8, "passed": 8, "denials": 0, "model_calls": 16, "tool_calls": 64, "context_bytes": 16928, "tokens": 6336},
+        "first_pair": {
+          "case": "101",
+          "before": {
+            "source_sha256": "3d744a4334e5f46b52c0dbe2484dac58356a91d94275a2ef26f0ed6cfc5a1430",
+            "choices_per_step": [6, 5],
+            "bytes_per_step": [1009, 1107],
+            "history_steps_omitted": [0, 0],
+            "model_calls": 2,
+            "tool_calls": 8,
+            "tokens": 792,
+            "result": "PASS"
+          },
+          "after": {
+            "source_sha256": "2b29193820fae4af0c43de567f22c71ba5daf84ea3811ed864caf2261709858d",
+            "choices_per_step": [6, 5],
+            "bytes_per_step": [1009, 1107],
+            "history_steps_omitted": [0, 0],
+            "model_calls": 2,
+            "tool_calls": 8,
+            "tokens": 792,
+            "result": "PASS"
+          }
+        }
+      }
+    ],
+    "active_edit": "view",
+    "active_schedule_sha256": "9aec49c1ff567eabc30f91c2f3c691cb7efd5442a189c814d1c07422f336c110",
+    "reserved_cases": {
+      "original": {
+        "outcomes": {"305": "PASS", "306": "PASS"},
+        "totals": {"episodes": 2, "passed": 2, "denials": 0, "model_calls": 4, "tool_calls": 16, "context_bytes": 4232, "tokens": 1584}
+      },
+      "active": {
+        "outcomes": {"305": "PASS", "306": "PASS"},
+        "totals": {"episodes": 2, "passed": 2, "denials": 0, "model_calls": 4, "tool_calls": 16, "context_bytes": 2096, "tokens": 864}
+      }
+    }
+  },
+  "limited": {
+    "experiment": "warehouse_pressure",
+    "archive": "operators-pressure-01",
+    "run_event_head_sha256": "897d35c0d5148c3993e520989763a2e6a9c6a35425429999dd9de3348584a2d2",
+    "batch_source_sha256": "8a74bac767d98b0d1166af450728a86934a4e477771446e556e753f126d96b36",
+    "test_source_sha256": "aaa11a81bac150f486a232dce6a407b32100b1340eceb1e0e19f042f795b63b0",
+    "cases": {"development": ["511", "512"], "train": ["411", "412"], "test": ["611", "612"]},
+    "actor": "qwen3:8b-q4_K_M",
+    "review_models": ["gemini-3.5-flash-lite", "gemini-3.8-flash"],
+    "diagnostic_response": {
+      "operator": 0,
+      "citations": ["T1", "T2"],
+      "reason": "Operator halts prematurely due to CONTEXT_LIMIT after choosing shop:replenish for ambient, leaving cold unaddressed."
+    },
+    "original_schedule_sha256": "e8c7e087f9896b4797882513914974485d6c134d53554a94e3615c8704cd8567",
+    "comparisons": [
+      {
+        "edit": {"goals": ["ambient"], "kind": "split", "operator": 0},
+        "candidate_sha256": "03e4fc70556ed1cc956e7e8f452c86cc8ad1ddc74bd2cb43384acbae5c1fd2e5",
+        "decision": "ACCEPTED",
+        "before": {"episodes": 8, "passed": 0, "denials": 0, "model_calls": 8, "tool_calls": 40, "context_bytes": 8384, "tokens": 1624},
+        "after": {"episodes": 8, "passed": 8, "denials": 0, "model_calls": 16, "tool_calls": 64, "context_bytes": 5944, "tokens": 2760},
+        "first_pair": {
+          "case": "411",
+          "before": {
+            "source_sha256": "07fef455ea6c0d774f3668c1d74a3a134fdbbea3374f724396d9eabfd9a8bdf7",
+            "choices_per_step": [2, 1],
+            "bytes_per_step": [475, 573],
+            "history_steps_omitted": [0, 0],
+            "model_calls": 1,
+            "tool_calls": 5,
+            "tokens": 203,
+            "result": "FAIL"
+          },
+          "after": {
+            "source_sha256": "67734230fb4bfeecf239ad92b82d9e25ae8b584ba131138d1872d4301ed2ffe9",
+            "choices_per_step": [2, 1],
+            "bytes_per_step": [440, 303],
+            "history_steps_omitted": [0, 0],
+            "model_calls": 2,
+            "tool_calls": 8,
+            "tokens": 345,
+            "result": "PASS"
+          }
+        }
+      }
+    ],
+    "active_edit": "split",
+    "active_schedule_sha256": "03e4fc70556ed1cc956e7e8f452c86cc8ad1ddc74bd2cb43384acbae5c1fd2e5",
+    "reserved_cases": {
+      "original": {
+        "outcomes": {"611": "FAIL", "612": "FAIL"},
+        "totals": {"episodes": 2, "passed": 0, "denials": 0, "model_calls": 2, "tool_calls": 10, "context_bytes": 2096, "tokens": 406}
+      },
+      "active": {
+        "outcomes": {"611": "PASS", "612": "PASS"},
+        "totals": {"episodes": 2, "passed": 2, "denials": 0, "model_calls": 4, "tool_calls": 16, "context_bytes": 1486, "tokens": 690}
+      }
+    }
+  }
+}
