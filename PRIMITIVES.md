@@ -2,7 +2,7 @@
 
 The **kernel** reads the inventory, checks actions and verifies each change. A **primitive** is one operation that the kernel provides.
 
-The prototype defines 28 primitives. Of these, 19 query the graph and nine control a run. The [five schedule edits](#changes-to-a-schedule) belong to the outer loop. The [inventory experiment](README.md) tested one edit, `split`.
+The prototype defines 28 primitives. Of these, 19 query the graph and nine control a run. The outer loop can use [five schedule edits](#changes-to-a-schedule). In the [inventory experiments](README.md), it tested `view`, `compact` and `split`.
 
 ## How to read the counts
 
@@ -68,6 +68,10 @@ A proposal can reassign existing goals. It cannot add a goal or change the tools
 
 ## How the controller makes a decision
 
+The first Gemini call reviews two training runs. It receives the current schedule, goal checks, choice counts, observed results, input sizes, call counts and stop reasons. It must cite two runs to support a diagnosis. A second Gemini call can propose up to two edits. Either call can abstain.
+
+The controller applies each proposed edit separately to the original schedule. For example, it tested `view` and `compact` against the same original schedule. It did not combine them.
+
 The controller runs each training and development case under both schedules. It resets the inventory before each run. It then repeats the comparison with the schedules in reverse order.
 
 Each pair must use the same initial state, inputs and model. An incomplete pair or an unknown outcome blocks acceptance. The proposed schedule must pass every case and every final check.
@@ -76,10 +80,12 @@ The controller compares the totals in this order.
 
 1. Failed runs
 2. Actions the software denied
-3. Model calls
+3. Calls to Qwen
 4. Tool calls
 5. Bytes in the observations
 
 The first unequal total decides the comparison. The lower total wins. A tie keeps the current schedule. The controller records token counts separately and does not use them to select the schedule.
 
 The proposed schedule must win in both orders on the training cases and again on the development cases. Each of those four comparisons must include an improved case that used the edit. For a split, both loops must take a step.
+
+The controller saves the accepted schedule and locks it before it opens the reserved cases. The [decision records](schedule-decisions.json) include each proposal, the comparison totals, the active schedule identifier and the reserved results. The field `diagnostic_response` records Gemini's assessment. The measured outcomes show which parts of that assessment held up.
