@@ -1,18 +1,22 @@
 # An ontology kernel as a service for ReAct agents
 
-This is a small experiment I wanted to try after reading the [OaK paper](https://arxiv.org/html/2608.22974v1#S3) and learning about [bilevel optimisation](https://arxiv.org/abs/1705.06270).
+I built a small experimental meta-harness to investigate whether execution feedback could help a controller improve the way a ReAct agent performs a task.
 
-I gave a ReAct agent two items to restock. Could an outer loop use earlier runs to improve the next one? What could it change if the agent already got both updates right?
+I gave the agent a simple job in a simulated warehouse. It had to restock two items and leave the other six alone. Could the controller use earlier runs to help the agent finish when it got stuck? Was there anything worth changing when it already got the task right?
 
-In the first test, the outer loop reduced the number of choices the agent saw. Both updates still passed. In the second, I set an input limit that stopped the agent after one update. The outer loop split the task into two ReAct loops, and the agent finished both updates.
+I wanted to try this after reading the [OaK paper](https://arxiv.org/html/2608.22974v1#S3) and learning about [bilevel optimisation](https://arxiv.org/abs/1705.06270). I brought three ideas together.
 
-## What I built
+- **Ontology as a kernel.** The kernel represents what the agent can observe. For each item, it records the storage zone, the stock level and whether someone requested it.
+- **Kernel as a service.** I made the kernel available through a local service. The agent chooses an action. The kernel checks permission, runs the action and reads the inventory again to verify the result.
+- **Bilevel optimisation.** I borrowed the idea of making decisions at two levels. The inner loop chooses what to do next. The outer loop tests changes to how the inner loop runs.
 
-My reference was *Ontology as a Kernel* (OaK). In [*Toward Effective and Reliable LLM Agents via Dynamic Ontology*, Section 3](https://arxiv.org/html/2608.22974v1#S3), Zhang et al. use task feedback to refine a schema and the functions that operate on observed facts.
+I wrote the kernel primitives, the changes the controller could try and the rules for keeping a change. The model weights stayed fixed.
 
-I built a local kernel service. A client can list its primitives, run a training case or inspect a saved run. I kept the [inventory schema, tools and checks](warehouse.json) fixed and tested changes to the ReAct schedule.
+## What the kernel does
 
-A **primitive** is one operation the kernel provides to the host. The prototype has 28 primitives.
+In [*Toward Effective and Reliable LLM Agents via Dynamic Ontology*, Section 3](https://arxiv.org/html/2608.22974v1#S3), Zhang et al. use task feedback to refine a schema and the functions that operate on observed facts. I kept the [inventory schema, tools and checks](warehouse.json) fixed. The ReAct loop split was my own experiment.
+
+A **primitive** is one operation the kernel provides to the host. A client can ask the service to list the 28 primitives, run a training case or inspect a saved run.
 
 | Group | Example from the inventory task |
 | --- | --- |
