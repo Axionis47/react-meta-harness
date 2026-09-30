@@ -8,9 +8,17 @@ I wanted to try this after reading the [OaK paper](https://arxiv.org/html/2608.2
 
 - **Ontology as a kernel.** The kernel represents what the agent can observe. For each item, it records the storage zone, the stock level and whether someone requested it.
 - **Kernel as a service.** I made the kernel available through a local service. The agent chooses an action. The kernel checks permission, runs the action and reads the inventory again to verify the result.
-- **Bilevel optimisation.** I borrowed the idea of making decisions at two levels. The inner loop chooses what to do next. The outer loop tests changes to how the inner loop runs.
+- **Bilevel optimisation.** I borrowed the idea of making decisions at two levels. In the inner loop, the agent chooses its next action. In the outer loop, the meta-harness tests changes to how the agent runs.
 
 I wrote the kernel primitives, the changes the controller could try and the rules for keeping a change. The model weights stayed fixed.
+
+## What the outer loop changed
+
+The controller made [three decisions](schedule-decisions.json) across two tests of the same task.
+
+- **When the agent already got both updates right**, the controller gave it fewer choices. The agent still finished the task with less input.
+- **When the agent stopped halfway**, the controller split one ReAct loop into two. Both steps then fit within the input limit I had set.
+- **When a change made no difference**, the controller left it out. The proposal was to shorten the action history, but there was nothing to remove.
 
 ## What the kernel does
 
@@ -25,12 +33,9 @@ A **primitive** is one operation the kernel provides to the host. A client can a
 
 ## How the outer loop knows what to optimise
 
-**I set the priorities in code.** The first priority was to get the inventory right. An independent check verified that each requested item had one unit in stock and the other six stayed unchanged.
+**I set the priorities in code.** The first priority was to get the inventory right. During a run, Qwen chooses a permitted action by number. The kernel calls `shop:replenish` and checks the result with `shop:inventory`. An independent check compares all eight items with the expected inventory.
 
-I borrowed the idea of two levels of decisions from bilevel optimisation.
-
-- **Inner loop.** During a run, Qwen chooses a permitted action by number. The kernel calls `shop:replenish` and checks the result with `shop:inventory`.
-- **Outer loop.** Between runs, the controller, or meta-harness, tests changes to the schedule. The schedule assigns goals to each loop and can limit the choices and history Qwen sees.
+Between runs, the controller tests changes to the **schedule**. The schedule assigns goals to each loop and can limit the choices and history Qwen sees.
 
 One Gemini call looks for a recurring failure or avoidable work in two training runs. It sees goal checks, choice counts, input sizes and stop reasons. A second Gemini call proposes changes from [five edits I implemented](PRIMITIVES.md#changes-to-a-schedule).
 
@@ -98,7 +103,7 @@ Each entry shows the original result followed by the result with the selected sc
 
 If I had counted only passes, I would have missed the smaller menu in case 101. If I had counted only tokens, stopping halfway through case 411 would have looked cheaper. **The order of the checks mattered.**
 
-I wrote the edits and the rule for choosing between them. The outer loop used the recorded runs to propose, test and reuse a different schedule in each experiment. It did not create new kernel primitives.
+The outer loop used the recorded runs to propose, test and reuse a different schedule in each experiment. It did not create new kernel primitives.
 
 I think this was a reasonable first test, but it wasn't perfect.
 
