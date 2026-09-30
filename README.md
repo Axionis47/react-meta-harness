@@ -8,7 +8,9 @@ I built a small experimental meta-harness to investigate whether execution feedb
 
 The **harness** runs a loop. The agent chooses an action, observes the result and decides what to do next. The **meta-harness** reviews the record of these steps and tests changes to the loop.
 
-When the agent already got both updates right, the controller found a way to show it fewer choices. When a limit I set stopped the agent halfway, the controller split the task into two loops. The agent finished both updates, but needed an extra model call.
+In the warehouse, the controller [reduced the number of choices](#when-the-task-already-worked) when both updates already worked. When a limit I set stopped the agent halfway, the controller [split the loop](#when-the-second-update-could-not-start). The agent finished both updates with one extra model call.
+
+I also [tested the split in AppWorld](#a-separate-test-in-appworld). Both schedules completed every run. The split used fewer tokens.
 
 ## Where the ontology fits
 
@@ -132,7 +134,7 @@ Both schedules pass two orders. The controller would reject the candidate becaus
 
 These checks protect the cases I tested. A lower total cost can hide more work on one case. Restoring an earlier schedule cannot undo an action the agent already took.
 
-## What happened on later runs?
+## What happened on the reserved warehouse cases?
 
 The controller locked the chosen schedule before opening two reserved cases per experiment. Each cell shows the original result followed by the result with the selected edit.
 
@@ -143,6 +145,32 @@ The controller locked the chosen schedule before opening two reserved cases per 
 
 The eight comparisons cover four distinct cases, each run in both orders. The reserved cases played no part in choosing the schedule.
 
+## A separate test in AppWorld
+
+Would the split still help without the 512-byte limit? I chose three [AppWorld](https://github.com/StonyBrookNLP/appworld) training tasks from the same family. Each was a different version of a phone alarm request.
+
+**Each task had two goals.** I wrote a separate check for each one.
+
+| Goal in my code | What must be true at the end? |
+| --- | --- |
+| `reschedule` | The named alarm has the new time. |
+| `disable` | Every other alarm is off. |
+
+My code read the request and the alarms, calculated the new time and listed the required updates. Qwen chose one update at a time. After each update, the kernel read the alarms again to check the result.
+
+I fixed both schedules in advance. One loop handled both goals together. In the split, the first loop focused on the time change. The second focused on the other alarms. It started with the updated alarms and an empty action history.
+
+I ran each pair twice, reversing the order. Each run started in a fresh world. I used the same local Qwen model and AppWorld's official evaluator. The [totals](appworld-pilot.json) exclude a separate setup pair.
+
+| Schedule | Runs passed | Official checks passed | Qwen calls | Alarm updates | Qwen tokens |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One loop | 6/6 | 48/48 | 22 | 22 | 8,602 |
+| Two loops | 6/6 | 48/48 | 22 | 22 | 6,922 |
+
+**The split used 1,680 fewer tokens (19.5%).** In all six pairs, the agent made the same updates in the same order. Both stages took action in every split run. The completion rate stayed the same.
+
+My controller needs at least two training cases and two separate development cases. Running the same three tasks twice still gives me only three distinct cases. I chose the split myself. Whether the outer loop can select a useful change on AppWorld remains open.
+
 ## What I took from this
 
 If I had counted only passes, I would have missed the smaller menu. If I had counted only tokens, stopping halfway would have looked cheaper.
@@ -151,6 +179,6 @@ I think this was a reasonable first test, but it has limits.
 
 - I chose the 512-byte limit after measuring the original observations. My software enforced it before sending the input to Qwen.
 - The split changed the goal text and the action history together. I cannot tell how much each change helped.
-- Each warehouse experiment used six variants of one simulated task. Item identifiers and row order varied. These results need validation on more tasks and at a larger scale.
+- Each warehouse experiment used six variants of one simulated task. Item identifiers and row order varied. The AppWorld pilot used three variants of one task and no held-out cases. These results need validation on more tasks and at a larger scale.
 
-The experiments called the meta-harness directly. This repository contains the [task configuration](warehouse.json), [primitive reference](PRIMITIVES.md), [schedule decisions](schedule-decisions.json) and [split example](case-411.json). The service implementation and full run archive are separate.
+The warehouse experiments called the meta-harness directly. This repository contains the [warehouse configuration](warehouse.json), [primitive reference](PRIMITIVES.md), [schedule decisions](schedule-decisions.json), [split example](case-411.json) and [AppWorld totals](appworld-pilot.json). The service implementation and full run archive are separate.

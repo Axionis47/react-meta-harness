@@ -1,0 +1,74 @@
+{
+  "scope": "AppWorld phone alarms, exposed training variants of one task",
+  "design": "Two fixed schedules in both orders on each variant",
+  "appworld": "0.2.0.dev0",
+  "db": "0.2.0",
+  "model": {
+    "provider": "ollama",
+    "name": "qwen3:8b-q4_K_M",
+    "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+    "context_length": 8192
+  },
+  "training_variants": 3,
+  "distinct_worlds": 12,
+  "paired_comparisons": 6,
+  "pairs_with_identical_update_sequence": 6,
+  "schedules": {
+    "one": [
+      [
+        "reschedule",
+        "disable"
+      ]
+    ],
+    "split": [
+      [
+        "reschedule"
+      ],
+      [
+        "disable"
+      ]
+    ]
+  },
+  "notes": [
+    "A separate setup pair used the first variant. Both runs passed. These totals exclude that pair.",
+    "Each run used a fresh world. Paired runs had the same initial state, inputs and model.",
+    "The host calculated the permitted updates. Qwen selected one at a time.",
+    "The split changed the focus and reset action history. Both stages shared the world and budget.",
+    "The outer controller did not propose, choose or activate a schedule in this pilot.",
+    "passed counts successful episodes. official_passed counts individual AppWorld checks.",
+    "official_native_calls counts all API calls, including login, reads, writes and completion.",
+    "context_bytes counts JSON observations. tokens counts Qwen input and output tokens."
+  ],
+  "totals": {
+    "one": {
+      "model_calls": 22,
+      "writes": 22,
+      "denials": 0,
+      "exclusions": 0,
+      "tokens": 8602,
+      "context_bytes": 22990,
+      "episodes": 6,
+      "passed": 6,
+      "unknown": 0,
+      "official_native_calls": 102,
+      "official_checks": 48,
+      "official_passed": 48,
+      "episodes_using_all_stages": 6
+    },
+    "split": {
+      "model_calls": 22,
+      "writes": 22,
+      "denials": 0,
+      "exclusions": 0,
+      "tokens": 6922,
+      "context_bytes": 17692,
+      "episodes": 6,
+      "passed": 6,
+      "unknown": 0,
+      "official_native_calls": 102,
+      "official_checks": 48,
+      "official_passed": 48,
+      "episodes_using_all_stages": 6
+    }
+  }
+}
