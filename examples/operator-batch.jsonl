@@ -1,0 +1,7 @@
+{"method":"status","arguments":{}}
+{"method":"run","arguments":{"request_id":"train-101","case":"101"}}
+{"method":"definitions","arguments":{"request_id":"train-101"}}
+{"method":"trace","arguments":{"request_id":"train-101","expression":["group_by",["lookup","Choice"],"reason"]}}
+{"method":"run","arguments":{"request_id":"train-102","case":"102"}}
+{"method":"optimize","arguments":{}}
+{"method":"status","arguments":{}}
