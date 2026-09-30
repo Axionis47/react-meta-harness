@@ -1,47 +1,65 @@
 # An ontology kernel as a service for ReAct agents
 
+I gave an agent a simple job in a simulated warehouse. Restock two items, one in ambient storage and one in cold storage. Leave the other six alone. Should the agent handle both goals together or take them one at a time?
+
 I built a small experimental meta-harness to investigate whether execution feedback could help a controller improve the way a ReAct agent performs a task.
 
-I gave the agent a simple job in a simulated warehouse. It had to restock two items and leave the other six alone. Could the controller use earlier runs to help the agent finish when it got stuck? Was there anything worth changing when it already got the task right?
+When the agent already got both updates right, the controller found a way to show it fewer choices. When an input limit stopped the agent halfway, the controller split the task into two loops. The agent finished both updates, but needed an extra model call.
 
-I wanted to try this after reading the [OaK paper](https://arxiv.org/html/2608.22974v1#S3) and learning about [bilevel optimisation](https://arxiv.org/abs/1705.06270). I brought three ideas together.
+## Where the ontology fits
 
-- **Ontology as a kernel.** The kernel represents what the agent can observe. For each item, it records the storage zone, the stock level and whether someone requested it.
-- **Kernel as a service.** I made the kernel available through a local service. The agent chooses an action. The kernel checks permission, runs the action and reads the inventory again to verify the result.
-- **Bilevel optimisation.** I borrowed the idea of making decisions at two levels. In the inner loop, the agent chooses its next action. In the outer loop, the meta-harness tests changes to how the agent runs.
+My design reference was [Ontology as a Kernel (OaK)](https://arxiv.org/html/2608.22974v1#S3). Zhang et al. use task feedback to refine a schema and the functions that operate on it. I built a local kernel service and kept the [schema, tools and checks](warehouse.json) fixed. My experiment was to change the ReAct schedule.
 
-I wrote the kernel primitives, the changes the controller could try and the rules for keeping a change. The model weights stayed fixed.
-
-## What the outer loop changed
-
-The controller made [three decisions](schedule-decisions.json) across two tests of the same task.
-
-- **When the agent already got both updates right**, the controller gave it fewer choices. The agent still finished the task with less input.
-- **When the agent stopped halfway**, the controller split one ReAct loop into two. Both steps then fit within the input limit I had set.
-- **When a change made no difference**, the controller left it out. The proposal was to shorten the action history, but there was nothing to remove.
-
-## What the kernel does
-
-In [*Toward Effective and Reliable LLM Agents via Dynamic Ontology*, Section 3](https://arxiv.org/html/2608.22974v1#S3), Zhang et al. use task feedback to refine a schema and the functions that operate on observed facts. I kept the [inventory schema, tools and checks](warehouse.json) fixed. The ReAct loop split was my own experiment.
-
-A **primitive** is one operation the kernel provides to the host. A client can ask the service to list the 28 primitives, run a training case or inspect a saved run.
-
-| Group | Example from the inventory task |
+| Part | Example from the warehouse |
 | --- | --- |
-| [19 graph queries](PRIMITIVES.md#queries-on-observed-data) | The kernel combines `lookup`, `filter`, `compare`, `and` and `exists` to check whether the requested cold item has one unit in stock. |
-| [9 operations that control a run](PRIMITIVES.md#operations-during-a-run) | `observe` reads the inventory. `execute` checks permission, calls the tool and reads the inventory again. `evaluate` checks the goals and the stock limit. |
+| Ontology and observations | The schema defines an `Item` with a storage zone, a stock level and a flag for requested items. Reading the inventory tells the kernel that the requested cold item has zero units. |
+| Kernel primitives | A primitive is one operation. `observe` reads the inventory. `execute` checks permission, calls the tool and reads the inventory again to verify the change. |
+| Reusable functions | A goal check combines [query primitives](PRIMITIVES.md#queries-on-observed-data) to find out whether the requested cold item now has one unit in stock. |
+| ReAct harness | Qwen sees the goals and permitted actions. It chooses an action by number. The harness uses the observed result to prepare the next step. |
+| Outer controller | The `MetaHarness` class compares schedules between runs and saves the winner for later tasks. |
 
-## How the outer loop knows what to optimise
+The kernel provides [28 primitives](PRIMITIVES.md). The controller builds schedules from one configurable component, the `ReAct` loop.
 
-**I set the priorities in code.** The first priority was to get the inventory right. During a run, Qwen chooses a permitted action by number. The kernel calls `shop:replenish` and checks the result with `shop:inventory`. An independent check compares all eight items with the expected inventory.
+## Two decisions at different levels
 
-Between runs, the controller tests changes to the **schedule**. The schedule assigns goals to each loop and can limit the choices and history Qwen sees.
+I borrowed an idea from [bilevel optimisation](https://arxiv.org/pdf/1705.06270#page=2). The value of an outer decision depends on what happens at the inner level.
 
-One Gemini call looks for a recurring failure or avoidable work in two training runs. It sees goal checks, choice counts, input sizes and stop reasons. A second Gemini call proposes changes from [five edits I implemented](PRIMITIVES.md#changes-to-a-schedule).
+- **Inner decision.** With the schedule fixed, which item should Qwen restock next? The goal is one unit for each requested item. The kernel blocks a second unit. An independent check compares all eight items with the expected inventory.
+- **Outer decision.** Which schedule should the agent use next time? The controller compares how much each run completed, where it stopped and what it cost.
 
-The controller builds each proposed schedule and tests it against the original. It compares **failed runs, denied actions, Qwen calls, tool calls and total observation bytes**, in that order. At the first difference, the lower count wins. A tie keeps the original. Token counts do not affect the decision.
+Formal bilevel optimisation requires an optimal response to the outer choice. I measured the actions Qwen actually took. I did not solve for the best sequence of actions or update the model weights.
 
-The [acceptance rule](PRIMITIVES.md#how-the-controller-makes-a-decision) requires the new schedule to pass every check and win on both training and development cases in both execution orders.
+## What the controller can change
+
+For a fixed task and runtime, **`H` is the class of valid schedules**. Each schedule `h` in `H` is an ordered tuple of `ReAct` objects in Python. Each loop needs a goal, and each goal must appear exactly once. Two goals allow one loop or two.
+
+**`h′ = e(h)`** means that an edit `e` turns the current schedule `h` into a candidate `h′`. Here is the [recorded split](case-411.json).
+
+| Symbol | Meaning in this run |
+| --- | --- |
+| `h` | One loop handles both the ambient and cold goals. |
+| `e` | Apply `split` to the loop. Assign the ambient goal to the first stage. |
+| `h′` | Run the ambient stage, then the cold stage. Each starts with an empty action history. |
+
+I defined five edits. For each comparison I kept the task (`Job`), runtime rules (`Kernel`) and checks (`EvalSuite`) fixed.
+
+| Edit | Field on `ReAct` | Effect |
+| --- | --- | --- |
+| `split` | `goals` | Divide the goals between two consecutive loops. |
+| `merge` | `goals` | Combine two neighbouring loops. |
+| `view` | `advance` | Prefer actions that would satisfy a named goal. Show all permitted actions if none qualify. |
+| `compact` | `history` | Keep only the last action and its result. |
+| `guard` | `preserve` | Block actions that would undo a named goal once it passes. |
+
+The warehouse experiments tested `view`, `compact` and `split`. Only controlled software tests covered `guard` and `merge`.
+
+## How the controller chooses a repair
+
+One Gemini call reviews two training runs. It looks for recurring problems in the goal checks, choice counts, input sizes and stop reasons. A second Gemini call can propose up to two edits or abstain. I defined the options. Gemini chose which changes to try.
+
+The controller tests each proposed edit separately against `h`. It does not search every schedule in `H`.
+
+I set the priorities in code. The controller compares **failed runs, denied actions, Qwen calls, tool calls and total observation bytes**, in that order. At the first difference, the lower count wins. A tie keeps the original. An observation is the JSON input the runtime prepares for Qwen. Token counts do not affect the decision.
 
 ## What could improve when the task already passed?
 
