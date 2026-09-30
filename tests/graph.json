@@ -1,0 +1,75 @@
+{
+  "scope": "synthetic:completion:tickets",
+  "revision": "0",
+  "complete": true,
+  "entities": [
+    {
+      "id": "customer:west",
+      "type": "Customer",
+      "properties": {
+        "region": "west"
+      }
+    },
+    {
+      "id": "customer:east",
+      "type": "Customer",
+      "properties": {
+        "region": "east"
+      }
+    },
+    {
+      "id": "ticket:1",
+      "type": "Ticket",
+      "properties": {
+        "status": "open",
+        "reviewed": false
+      }
+    },
+    {
+      "id": "ticket:2",
+      "type": "Ticket",
+      "properties": {
+        "status": "open",
+        "reviewed": false
+      }
+    },
+    {
+      "id": "ticket:3",
+      "type": "Ticket",
+      "properties": {
+        "status": "open",
+        "reviewed": false
+      }
+    },
+    {
+      "id": "ticket:4",
+      "type": "Ticket",
+      "properties": {
+        "status": "closed",
+        "reviewed": false
+      }
+    }
+  ],
+  "relations": [
+    {
+      "source": "ticket:1",
+      "type": "belongs_to",
+      "target": "customer:west"
+    },
+    {
+      "source": "ticket:2",
+      "type": "belongs_to",
+      "target": "customer:west"
+    },
+    {
+      "source": "ticket:3",
+      "type": "belongs_to",
+      "target": "customer:east"
+    },
+    {
+      "source": "ticket:4",
+      "type": "belongs_to",
+      "target": "customer:west"
+    }
+  ]
+}

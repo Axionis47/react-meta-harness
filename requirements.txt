@@ -1,0 +1,4 @@
+mcp==1.30.0
+jsonschema==4.25.1
+pyshacl==0.31.0
+rdflib==7.6.0
