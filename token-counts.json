@@ -1,0 +1,153 @@
+{
+  "scope": "Qwen usage on the reserved warehouse cases and the AppWorld alarm pilot. Gemini review usage is separate.",
+  "method": "For each Qwen call, I used prompt_eval_count for input and eval_count for output. A step stopped before a model call contributes no tokens.",
+  "qwen": {
+    "provider": "ollama",
+    "name": "qwen3:8b-q4_K_M",
+    "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+    "context_length": 8192
+  },
+  "warehouse": {
+    "standard": {
+      "test_source_sha256": "bd0af868d609fa796c1ba8c09dd8114c02b3c2a3291542242a452ca954c001ef",
+      "reserved_cases": 2,
+      "arms": {
+        "A": {
+          "schedule": "all_items",
+          "choices_per_step": [
+            8,
+            8
+          ],
+          "runs": 2,
+          "passed": 2,
+          "qwen_calls": 4,
+          "input_tokens": 2006,
+          "output_tokens": 28,
+          "total_tokens": 2034,
+          "tool_calls": 16
+        },
+        "B": {
+          "schedule": "stock_limit",
+          "choices_per_step": [
+            6,
+            5
+          ],
+          "runs": 2,
+          "passed": 2,
+          "qwen_calls": 4,
+          "input_tokens": 1556,
+          "output_tokens": 28,
+          "total_tokens": 1584,
+          "tool_calls": 16
+        },
+        "C": {
+          "schedule": "stock_limit_and_view",
+          "choices_per_step": [
+            2,
+            1
+          ],
+          "runs": 2,
+          "passed": 2,
+          "qwen_calls": 4,
+          "input_tokens": 836,
+          "output_tokens": 28,
+          "total_tokens": 864,
+          "tool_calls": 16
+        },
+        "D": {
+          "schedule": "view_and_manual_split",
+          "choices_per_step": [
+            1,
+            1
+          ],
+          "runs": 2,
+          "passed": 2,
+          "qwen_calls": 4,
+          "input_tokens": 572,
+          "output_tokens": 28,
+          "total_tokens": 600,
+          "tool_calls": 16
+        }
+      }
+    },
+    "limited": {
+      "test_source_sha256": "aaa11a81bac150f486a232dce6a407b32100b1340eceb1e0e19f042f795b63b0",
+      "reserved_cases": 2,
+      "arms": {
+        "B": {
+          "schedule": "one_loop",
+          "choices_per_step": [
+            2,
+            1
+          ],
+          "runs": 2,
+          "passed": 0,
+          "qwen_calls": 2,
+          "input_tokens": 392,
+          "output_tokens": 14,
+          "total_tokens": 406,
+          "tool_calls": 10
+        },
+        "C": {
+          "schedule": "selected_split",
+          "choices_per_step": [
+            2,
+            1
+          ],
+          "runs": 2,
+          "passed": 2,
+          "qwen_calls": 4,
+          "input_tokens": 662,
+          "output_tokens": 28,
+          "total_tokens": 690,
+          "tool_calls": 16
+        }
+      }
+    }
+  },
+  "appworld_alarms": {
+    "one": {
+      "runs": 6,
+      "passed": 6,
+      "qwen_calls": 22,
+      "input_tokens": 8448,
+      "output_tokens": 154,
+      "total_tokens": 8602
+    },
+    "split": {
+      "runs": 6,
+      "passed": 6,
+      "qwen_calls": 22,
+      "input_tokens": 6768,
+      "output_tokens": 154,
+      "total_tokens": 6922
+    }
+  },
+  "gemini_reviews": {
+    "method": "I summed the total token counts reported by the Gemini CLI across models for each review. These counts include thinking tokens. They exclude Qwen trials.",
+    "standard": {
+      "batch_source_sha256": "f4afd7a14f229b5834eb7e7832dd8172fcf70ec00a7c4237a09d4fa6708dc897",
+      "diagnostic_judge": {
+        "gemini-3.5-flash-lite": 4209,
+        "gemini-3.8-flash": 14621
+      },
+      "operator_proposer": {
+        "gemini-3.5-flash-lite": 4515,
+        "gemini-3.8-flash": 17031
+      },
+      "total_tokens": 40376
+    },
+    "limited": {
+      "batch_source_sha256": "8a74bac767d98b0d1166af450728a86934a4e477771446e556e753f126d96b36",
+      "diagnostic_judge": {
+        "gemini-3.5-flash-lite": 4282,
+        "gemini-3.8-flash": 10049
+      },
+      "operator_proposer": {
+        "gemini-3.5-flash-lite": 4671,
+        "gemini-3.8-flash": 29297
+      },
+      "total_tokens": 48299
+    }
+  }
+}
