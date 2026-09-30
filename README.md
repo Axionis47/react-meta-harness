@@ -1,14 +1,18 @@
 # An ontology kernel as a service for ReAct agents
 
-I gave an agent a simple job in a simulated warehouse. Restock two items, one in ambient storage and one in cold storage. Leave the other six alone. Should the agent handle both goals together or take them one at a time?
+I asked an agent to restock two items in a simulated warehouse and leave the other six alone. One item was in ambient storage and the other was in cold storage.
+
+**Should the agent handle both goals together or take them one at a time?**
 
 I built a small experimental meta-harness to investigate whether execution feedback could help a controller improve the way a ReAct agent performs a task.
 
-When the agent already got both updates right, the controller found a way to show it fewer choices. When an input limit stopped the agent halfway, the controller split the task into two loops. The agent finished both updates, but needed an extra model call.
+The **harness** runs a loop. The agent chooses an action, observes the result and decides what to do next. The **meta-harness** reviews the record of these steps and tests changes to the loop.
+
+When the agent already got both updates right, the controller found a way to show it fewer choices. When a limit I set stopped the agent halfway, the controller split the task into two loops. The agent finished both updates, but needed an extra model call.
 
 ## Where the ontology fits
 
-My design reference was [Ontology as a Kernel (OaK)](https://arxiv.org/html/2608.22974v1#S3). Zhang et al. use task feedback to refine a schema and the functions that operate on it. I built a local kernel service and kept the [schema, tools and checks](warehouse.json) fixed. My experiment was to change the ReAct schedule.
+I started this experiment after reading [Ontology as a Kernel (OaK)](https://arxiv.org/html/2608.22974v1#S3) and learning about bilevel optimisation. Zhang et al. use task feedback to refine a schema and the functions that operate on it. I built a local kernel service. My experiment was to change the ReAct schedule while keeping the [schema, tools and checks](warehouse.json) fixed.
 
 | Part | Example from the warehouse |
 | --- | --- |
@@ -18,16 +22,16 @@ My design reference was [Ontology as a Kernel (OaK)](https://arxiv.org/html/2608
 | ReAct harness | Qwen sees the goals and permitted actions. It chooses an action by number. The harness uses the observed result to prepare the next step. |
 | Outer controller | The `MetaHarness` class compares schedules between runs and saves the winner for later tasks. |
 
-The kernel provides [28 primitives](PRIMITIVES.md). The controller builds schedules from one configurable component, the `ReAct` loop.
+The kernel provides [28 primitives](PRIMITIVES.md). The controller can only edit a schedule of `ReAct` loops. It cannot write a new program from those 28 operations.
 
 ## Two decisions at different levels
 
 I borrowed an idea from [bilevel optimisation](https://arxiv.org/pdf/1705.06270#page=2). The value of an outer decision depends on what happens at the inner level.
 
-- **Inner decision.** With the schedule fixed, which item should Qwen restock next? The goal is one unit for each requested item. The kernel blocks a second unit. An independent check compares all eight items with the expected inventory.
-- **Outer decision.** Which schedule should the agent use next time? The controller compares how much each run completed, where it stopped and what it cost.
+- **The inner loop runs the task.** Qwen chooses one permitted action at a time. The goal is one unit for each requested item. The kernel blocks a second unit. An independent check compares all eight items with the expected inventory.
+- **The outer loop chooses a schedule between runs.** It uses the actions, verified changes, stop reason and cost from each run. Completing the task takes priority over reducing cost.
 
-Formal bilevel optimisation requires an optimal response to the outer choice. I measured the actions Qwen actually took. I did not solve for the best sequence of actions or update the model weights.
+In formal bilevel optimisation, the inner decision must be optimal for the outer choice. I observed the actions Qwen took. I did not solve for the best sequence of actions or update the model weights.
 
 ## What the controller can change
 
@@ -51,82 +55,102 @@ I defined five edits. For each comparison I kept the task (`Job`), runtime rules
 | `compact` | `history` | Keep only the last action and its result. |
 | `guard` | `preserve` | Block actions that would undo a named goal once it passes. |
 
-The warehouse experiments tested `view`, `compact` and `split`. Only controlled software tests covered `guard` and `merge`.
+The warehouse experiments tested `view`, `compact` and `split`. Only controlled software tests covered `guard` and `merge`. The stock limit applied even without `guard`.
 
 ## How the controller chooses a repair
 
-One Gemini call reviews two training runs. It looks for recurring problems in the goal checks, choice counts, input sizes and stop reasons. A second Gemini call can propose up to two edits or abstain. I defined the options. Gemini chose which changes to try.
+Gemini suggested what to try. The controller decided what to keep.
 
-The controller tests each proposed edit separately against `h`. It does not search every schedule in `H`.
+1. The first Gemini call looks for a repeated problem or unnecessary cost. It must cite two training runs. It can use goal checks, choice counts, input sizes and stop reasons.
+2. A separate Gemini call receives the diagnosis and the evidence. It can propose up to two edits to the same loop. Either call can decline to make a recommendation.
+3. The controller constructs a new schedule for each valid proposal. It tests each one against `h`. It does not search every schedule in `H`.
 
-I set the priorities in code. The controller compares **failed runs, denied actions, Qwen calls, tool calls and total observation bytes**, in that order. At the first difference, the lower count wins. A tie keeps the original. An observation is the JSON input the runtime prepares for Qwen. Token counts do not affect the decision.
+I set the priorities in code. The controller compares **failed runs, denied actions, Qwen calls, tool calls and total observation bytes**, in that order. At the first difference, the lower count wins. A tie keeps the original.
 
-## What could improve when the task already passed?
+An observation is the JSON input the runtime prepares for Qwen. I also measured Qwen's input and output tokens. Token counts do not affect the decision.
 
-In [case 101](schedule-decisions.json), the agent finished both updates. Gemini suggested that the second model call might be unnecessary. The controller tested two proposals separately.
+## When the task already worked
+
+In the [first comparison](schedule-decisions.json), Qwen finished both updates. Gemini suggested it might be possible to save the second model call. The controller tried two changes to the same original loop.
 
 | Schedule | Choices at each step | Total observation size | Qwen calls | Tool calls |
 | --- | --- | ---: | ---: | ---: |
-| Original | 6 then 5 | 2,116 bytes | 2 | 8 |
-| `view` | 2 then 1 | 1,048 bytes | 2 | 8 |
-| `compact` | 6 then 5 | 2,116 bytes | 2 | 8 |
+| Original `h` | 6 then 5 | 2,116 bytes | 2 | 8 |
+| `h′` with `view` | 2 then 1 | 1,048 bytes | 2 | 8 |
+| `h′` with `compact` | 6 then 5 | 2,116 bytes | 2 | 8 |
 
-**The controller kept `view`.** The kernel showed only actions it predicted would satisfy an unmet goal. All three schedules still needed two Qwen calls. Failures, denials and call counts tied, so the smaller observations decided the comparison.
+**The controller kept `view`.** Six items had room for more stock, but the order named only two. The kernel showed the actions it predicted would satisfy an outstanding goal. Once Qwen restocked one item, only the other choice remained.
 
-**The controller dropped `compact`.** This edit keeps only the last action and its result. At the second step, the history already contained just one action. There was nothing to remove.
+Gemini's prediction about calls did not hold. Each update still took one call. Failures, denials and calls tied, so fewer bytes decided the comparison.
 
-## What changed when the task failed?
+**The controller left out `compact`.** At the second step, the history already contained only the first action and its result. Keeping the last action removed nothing. The scores tied.
 
-I started again with the original schedule. This time I restricted the choices to the two requested items and limited each JSON observation to **512 bytes**.
+## When the second update could not start
 
-In [case 411](case-411.json), Qwen restocked the ambient item. The next observation included the first action and its result. At 573 bytes, it exceeded the limit by 61 bytes. The runtime stopped before Qwen could choose the cold item.
+I ran a separate experiment with the original schedule. I restricted the choices to the two requested items and set a **512-byte limit per observation**.
 
-Gemini identified the same stop in cases 411 and 412. The second Gemini call proposed this edit.
+In both training runs, Qwen restocked the ambient item. The next observation included the first action and its result. It took 573 bytes. The runtime stopped before calling Qwen again.
 
-```json
-{"edits":[{"operator":0,"kind":"split","goals":["ambient"]}]}
-```
+The first Gemini call identified the repeated stop. The second proposed a split. The [first paired run](case-411.json) shows what happened.
 
-The controller applied `split` to loop 0. It assigned the ambient goal to the first loop and the remaining cold goal to the second. The second loop used the verified inventory and started with an empty action history.
-
-| First comparison for case 411 | One loop | Two sequential loops |
+| Measurement | `h` · Both goals together | `h′` · Ambient then cold |
 | --- | ---: | ---: |
 | First observation | 475 bytes | 440 bytes |
 | Second observation | 573 bytes | 303 bytes |
 | Calls to Qwen | 1 | 2 |
 | Tool calls, including reads | 5 | 8 |
-| Verified stock updates | 1 of 2 | 2 of 2 |
+| Verified updates | 1 of 2 | 2 of 2 |
 | Qwen input and output tokens | 203 | 345 |
 
-**Finishing the task came first.** The controller kept the split even though this run used 142 more tokens and three more tool calls. The token counts exclude the Gemini calls.
+**The controller kept `split`.** The first loop focused on ambient storage. Qwen still saw both choices. The second loop started with an empty action history, but the kernel already knew the ambient item was full. Only the cold item remained available.
 
-### How the split differs from spawning subagents
+Both observations fit. Completing the task took 142 more Qwen tokens and three more tool calls. The token counts exclude the Gemini calls.
 
-Both ReAct loops ran at the inner level. The runtime followed a schedule set before the run. The loops shared the same Qwen model, inventory and budget of four turns and 12 tool calls.
+### Did the split create a subagent?
 
-In [Claude Code's subagent workflow](https://code.claude.com/docs/en/sub-agents#chain-subagents), for example, a parent delegates work to a separate agent and receives its result. Subagents can also run in sequence. My test created no child agent and did not compare subagent performance.
+No. Both loops ran in sequence at the inner level. They shared the same Qwen model, inventory and budget of four turns and 12 tool calls.
 
-## Did the changes work on later cases?
+In [subagent delegation](https://code.claude.com/docs/en/sub-agents#chain-subagents), a parent can assign work to another agent and receive its result. Here the runtime simply advanced to the next stage of the schedule. I did not compare performance with subagents.
 
-Each experiment used two training cases and two development cases. Running each comparison in both orders gave eight comparisons across four cases. The controller locked the selected schedule before testing two reserved cases.
+## How I checked for regressions
 
-Each entry shows the original result followed by the result with the selected schedule.
+Each table above shows one example. The [selection rule](PRIMITIVES.md#how-the-controller-makes-a-decision) used two training cases and two development cases per experiment. The controller reset the inventory, matched the model and inputs, then ran both schedules in both orders.
 
-| [Selected edit](schedule-decisions.json) | Passes during selection | Passes on reserved cases | Qwen tokens on reserved cases |
+A candidate had to pass every case. It also had to win on training and development cases separately, in both orders. Each win needed an improved run that used the edit. Missing, mismatched or unknown results blocked acceptance.
+
+### Hypothetical regression
+
+Suppose a change fixes the combined order but breaks an order for cold storage alone. These are illustrative tasks.
+
+| Order | Original | Candidate |
+| --- | --- | --- |
+| Ambient item only | Pass | Pass |
+| Cold item only | Pass | Fail |
+| Both items | Fail | Pass |
+
+Both schedules pass two orders. The controller would reject the candidate because the cold order failed. In the recorded `compact` comparison, all the orders passed but the scores tied.
+
+These checks protect the cases I tested. A lower total cost can hide more work on one case. Restoring an earlier schedule cannot undo an action the agent already took.
+
+## What happened on later runs?
+
+The controller locked the chosen schedule before opening two reserved cases per experiment. Each cell shows the original result followed by the result with the selected edit.
+
+| [Recorded edit](schedule-decisions.json) | Passes during selection | Passes on reserved cases | Qwen tokens on reserved cases |
 | --- | ---: | ---: | ---: |
-| `view` (cases 305 and 306 reserved) | 8/8 to 8/8 | 2/2 to 2/2 | 1,584 to 864 |
-| `split` (cases 611 and 612 reserved) | 0/8 to 8/8 | 0/2 to 2/2 | 406 to 690 |
+| Smaller menu (`view`) | 8/8 to 8/8 | 2/2 to 2/2 | 1,584 to 864 |
+| Two loops (`split`) | 0/8 to 8/8 | 0/2 to 2/2 | 406 to 690 |
+
+The eight comparisons cover four distinct cases, each run in both orders. The reserved cases played no part in choosing the schedule.
 
 ## What I took from this
 
-If I had counted only passes, I would have missed the smaller menu in case 101. If I had counted only tokens, stopping halfway through case 411 would have looked cheaper. **The order of the checks mattered.**
+If I had counted only passes, I would have missed the smaller menu. If I had counted only tokens, stopping halfway would have looked cheaper.
 
-The outer loop used the recorded runs to propose, test and reuse a different schedule in each experiment. It did not create new kernel primitives.
+I think this was a reasonable first test, but it has limits.
 
-I think this was a reasonable first test, but it wasn't perfect.
+- I chose the 512-byte limit after measuring the original observations. My software enforced it before sending the input to Qwen.
+- The split changed the goal text and the action history together. I cannot tell how much each change helped.
+- Each warehouse experiment used six variants of one simulated task. Item identifiers and row order varied. These results need validation on more tasks and at a larger scale.
 
-- I chose the 512-byte limit after measuring the original observations. The test did not measure Qwen's context window.
-- The split changed the goal text and the action history together. I can't tell how much each change helped.
-- Each experiment used six variations of one simulated task. The cases changed item identifiers and row order. This still needs validation on a larger scale and on different tasks.
-
-The tests called the meta-harness directly. This repository contains the [task configuration](warehouse.json), [primitive reference](PRIMITIVES.md), [schedule decisions](schedule-decisions.json) and [case 411 records](case-411.json). I keep the service implementation and full run archive separately.
+The experiments called the meta-harness directly. This repository contains the [task configuration](warehouse.json), [primitive reference](PRIMITIVES.md), [schedule decisions](schedule-decisions.json) and [split example](case-411.json). The service implementation and full run archive are separate.
