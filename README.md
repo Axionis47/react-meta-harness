@@ -1,33 +1,22 @@
 # Can a controller improve a ReAct loop?
 
-I started this personal experiment after reading [Ontology as a Kernel (OaK)](https://arxiv.org/html/2608.22974v1#S3) and learning about [bilevel optimisation](https://arxiv.org/pdf/1705.06270#page=2). I wanted to see if a controller could use past runs to improve the software around an agent. That software is the *harness*.
+I kept going through agent traces by hand to work out what to change. A trace shows the choices an agent saw, the action it took and what happened next. Could I automate part of that review?
 
-For me, the simplest primitive worth testing was the **ReAct loop**. The agent observes the current state, chooses an action and checks what changed. In my warehouse simulation, it had to restock two items and leave the other six alone. Why was I showing it all eight?
+After reading [Ontology as a Kernel (OaK)](https://arxiv.org/html/2608.22974v1#S3) and learning about [bilevel optimisation](https://arxiv.org/pdf/1705.06270#page=2), I built a small controller. It uses traces from earlier runs to test changes to the *harness*, the software around the agent.
 
-**A smaller menu saved input tokens.** When I imposed a limit on the size of each observation, **splitting the loop let the agent finish** at the cost of an extra model call. I also [tried the split in AppWorld](#a-separate-check-in-appworld).
+For me, the simplest primitive worth testing was the **ReAct loop**. The agent observes the current state, chooses an action and checks the result. In my warehouse simulation, it had to restock two items and leave the other six alone. Why was I showing it all eight?
+
+The controller [kept a smaller menu](#experiment-1-which-items-should-qwen-see) that saved input tokens. In a separate test, [splitting the loop](#experiment-2-can-a-split-help-the-agent-finish) let the agent finish under a size limit I set. It took one extra model call.
+
+[Try the offline demo](#try-the-loop-locally) · [See the five edits](#what-the-controller-could-change) · [Read the AppWorld pilot](#a-separate-check-in-appworld)
 
 ## Why I chose a smaller model
 
-I built this on my own with limited compute and a small budget for model calls. I ran [Qwen3 8B](config/models.toml) locally in the inner loop so I could repeat each order under different settings. I used Gemini only in the outer loop to review runs and suggest changes. A Python controller tested each suggestion.
+I built this on my own with limited compute and a small budget for model calls. Running [Qwen3 8B](config/models.toml) locally let me repeat each trial. I used Gemini only to review runs and suggest changes between trials.
 
 I thought a smaller model might make mistakes that a better harness could help it avoid. A more capable model might already get every order right.
 
-In [the first experiment](#experiment-1-which-items-should-qwen-see), Qwen itself passed both reserved orders under all four configurations. That left no room to improve the pass rate. I could still measure the reduction in input tokens. I didn't compare model sizes.
-
-## Try the loop locally
-
-I used Python 3.12 on macOS. From the repository root, run the [offline demo](examples/demo.py) with a fixed test actor. It needs no model or account.
-
-```sh
-python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m examples.demo
-.venv/bin/python -m unittest discover -s tests
-```
-
-Look at the last two rows. The one-loop run stops at `CONTEXT_LIMIT` after one write. The split completes both writes. The demo measures the choices and input sizes. The token counts below come from separate Qwen runs.
-
-[Run with Qwen, Gemini or AppWorld](RUN.md) · [Inspect the kernel](kernel/runtime.py) · [Read the controller](repair_runtime/metaharness.py)
+As it turned out, Qwen completed both orders I set aside for the first experiment under all four configurations. That left no room to improve the pass rate. I didn't compare model sizes.
 
 ## Start with one loop
 
@@ -48,7 +37,7 @@ Zhang et al. use feedback in OaK to refine an ontology and the functions that us
 | Ontology and observations | The [schema](warehouse.json) defines an `Item` with a zone, stock level and request flag. A fresh read shows that the requested cold item has zero units. |
 | Kernel primitives | `observe` reads stock. `execute` checks permission, calls the tool and verifies the change. |
 | Reusable functions | A [goal check](PRIMITIVES.md#queries-on-observed-data) combines queries to ask whether the requested cold item now has one unit. |
-| ReAct harness | The schedule controls which goals, choices and past actions Qwen sees at each step. |
+| ReAct harness | A schedule groups goals into one or more loops. It controls which choices and past actions Qwen sees at each step. |
 | Meta-harness | The [Python controller](repair_runtime/metaharness.py) tests changes to the schedule and saves the one it selects for later runs. |
 
 ## What the inner and outer loops decide
@@ -96,7 +85,7 @@ On [`ReAct`](kernel/react.py#L32-L37), `view` sets `advance`, `compact` sets `hi
 
 For each edit, the controller [compared the original and proposed schedules](repair_runtime/metaharness.py#L388-L424) on two training orders and two separate development orders. It reset the inventory before each run and repeated each pair in reverse order. That gave **eight pairs from four distinct orders**.
 
-I compared **failed runs, denied actions, Qwen calls, tool calls and observation bytes**, in that order. At the first difference, the lower total wins. Bytes measure the JSON prepared for Qwen. I recorded tokens separately.
+I programmed the controller to compare **failed runs, denied actions, Qwen calls, tool calls and observation bytes**, in that order. At the first difference, the lower total wins. Bytes measure the JSON prepared for Qwen. I recorded tokens separately.
 
 The [acceptance rule](repair_runtime/metaharness.py#L231-L266) requires all three conditions.
 
@@ -130,7 +119,7 @@ Across all eight pairs, both schedules passed every run with zero denials, 16 Qw
 
 ### Two orders reserved for evaluation
 
-I locked the selected schedule before testing four configurations on two more orders. The [Qwen token counts](token-counts.json) cover both orders.
+The controller locked its choice before I tested four configurations on two more orders. The [Qwen token counts](token-counts.json) cover both orders.
 
 | Configuration | Choices | Input | Output | Total | Passed |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -145,11 +134,11 @@ I added the split in the last row myself. It gave the lowest token count and exp
 
 ## Experiment 2. Can a split help the agent finish?
 
-I started again with one loop and only the two requested items. After measuring the inputs, I set a limit of **512 bytes per observation** in my code.
+I started a [separate experiment](examples/context_pressure.py) with one loop and only the two requested items. After measuring the inputs, I set a limit of **512 bytes per observation** in my code.
 
 In both training runs, Qwen restocked the ambient item. The next input included that action and its result. At 573 bytes, it exceeded my limit. The runtime stopped before calling Qwen again.
 
-The first Gemini call identified the repeated stop. The second proposed a split. This time the controller tested and accepted it.
+The first Gemini call identified the repeated stop. The second proposed a split. This time the controller tested and accepted the split.
 
 | [One recorded pair](case-411.json) | One loop | Two loops |
 | --- | ---: | ---: |
@@ -164,7 +153,7 @@ The first loop focused on ambient storage but still offered both actions. The co
 
 **Did the split create a subagent?** No. Both stages ran in sequence inside the inner loop. They shared one model and a budget of four turns and 12 tool calls. In [subagent delegation](https://code.claude.com/docs/en/sub-agents#chain-subagents), a parent assigns work to another agent and receives a result.
 
-On two reserved cases, the original passed neither and the split passed both. Qwen usage rose from 406 to 690 tokens.
+Across the [eight pairs](schedule-decisions.json), the original passed zero runs and the split passed all eight. On the two reserved orders, the original again passed neither and the split passed both. Qwen usage on those two orders rose from 406 to 690 tokens.
 
 ## A separate check in AppWorld
 
@@ -181,18 +170,38 @@ The [totals](appworld-pilot.json) exclude one setup pair. Each schedule made 22 
 
 I chose both schedules in advance. The controller needs two training cases and two separate development cases. Repeating three tasks still gives me only three distinct cases. Automatic selection on AppWorld remains untested.
 
+## Try the loop locally
+
+I used Python 3.12 on macOS. From the repository root, run the [offline demo](examples/demo.py). It needs no model or account.
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m examples.demo
+.venv/bin/python -m unittest discover -s tests
+```
+
+Look at the last two rows. One loop stops at `CONTEXT_LIMIT` after one write. The split completes both writes. The demo uses a fixed test actor and fixed schedules.
+
+The model decisions and token counts above come from separate live runs. I published selected measurements with the code and tests. The original run archives and AppWorld data stay local.
+
+[Run with Qwen, Gemini or AppWorld](RUN.md) · [Inspect the kernel](kernel/runtime.py) · [Read the controller](repair_runtime/metaharness.py)
+
 ## What I learned
 
-**The edits I allowed determined what the controller could fix.** Gemini suggested that the second model call was unnecessary. But I had designed the loop to choose one action per call, and the tool could restock only one item at a time. Two items required two calls. None of my five edits could change that.
+**The edits I allowed determined what the controller could fix.** Gemini suggested saving a call. I had designed the loop to choose one action per call, and the tool could restock only one item at a time. Two items required two calls. None of my five edits could change that.
 
 **A smaller menu can move the decision into the code.** I wrote the stock rule and the checks for each goal. With the filter and split together, those rules were enough to narrow the menu to one action. The lower token count tells me how much less text Qwen saw. It tells me little about its reasoning.
 
 **I needed to check completion before comparing costs.** Under the 512-byte limit, counting tokens alone would have rewarded stopping halfway. That's why the controller counts failures first.
 
-## What I still don't know
+## What I still need to test
 
-- **Would the review pay for itself?** The Gemini CLI reported [40,376 tokens](token-counts.json) for the two reviews in the first experiment. Testing candidates also required extra Qwen runs. I haven't established an overall cost saving.
+I managed to test the whole process within the budget I put together. The controller could use earlier traces to test a change and keep it for the next order. That was a useful first step. I still had to define the available edits and decide what counted as an improvement.
+
+- **Did the review save time or money?** I didn't measure how much time I spent reading traces. The Gemini CLI reported [40,376 tokens](token-counts.json) for the two calls in the first review. Testing the edits also required extra Qwen runs. I haven't established an overall cost saving.
 - **Which part of the split helped?** It changed both the goal text and the action history. I didn't isolate their effects.
-- **Would this work on harder tasks?** Each warehouse experiment used six variations of one order. Only item identifiers and row order varied. The AppWorld pilot had no held-out tasks. I would need a much larger study with more varied tasks to answer that.
 
-I included the code for these experiments, the tests and selected measurements. The original run archives and AppWorld data stay local.
+**I still need to test whether this generalises.** Each warehouse experiment used six variations of one order. Only the item identifiers and row order varied. In AppWorld, I picked the schedules myself and tried them on three versions of one alarm task.
+
+For a larger study, I would run the full review and selection process on tasks with different goals and tools. I would then lock each selected schedule and test it on new cases that the controller had never seen.
