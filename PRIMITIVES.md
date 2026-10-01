@@ -2,7 +2,7 @@
 
 The **kernel** reads the inventory, checks actions and verifies each change. A **primitive** is one operation that the kernel provides.
 
-The prototype defines 28 primitives. Of these, 19 query the graph and nine control a run. The outer loop can use [five schedule edits](#changes-to-a-schedule). In the [inventory experiments](README.md), it tested `view`, `compact` and `split`.
+The [kernel](kernel/__init__.py) defines 28 primitives. Of these, 19 query the graph and nine control a run. The outer loop can use [five schedule edits](#changes-to-a-schedule). In the [inventory experiments](README.md), it tested `view`, `compact` and `split`.
 
 ## How to read the counts
 
@@ -10,7 +10,7 @@ The prototype defines 28 primitives. Of these, 19 query the graph and nine contr
 
 ## Queries on observed data
 
-These primitives read the current inventory graph. A query cannot change the inventory or call a tool.
+These primitives read the current [inventory graph](kernel/graph.py). A query cannot change the inventory or call a tool.
 
 | Function | Primitives | What they do |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ This check alone would miss an update to an unrelated item. A separate final che
 
 ## Operations during a run
 
-The kernel provides these operations to the host software. In the inventory test, Qwen selected an action by its index in a list of permitted choices.
+The [kernel runtime](kernel/runtime.py) provides these operations to the host software. In the inventory test, Qwen selected an action by its index in a list of permitted choices.
 
 | Primitive | Function |
 | --- | --- |
@@ -52,7 +52,7 @@ The kernel provides these operations to the host software. In the inventory test
 
 The simulated server supplied two tools. `shop:inventory` read the table. `shop:replenish` added one unit to an item.
 
-The kernel predicted the effect of each choice before it showed the list to Qwen. After the first update, a second write to the same item would have raised its stock to two. The kernel removed that choice because the stock limit was one.
+The kernel predicted the effect of each choice before it showed the list to Qwen. After the first update, a second write to the same item would have raised its stock to two. The stock filter hid that choice. In the baseline, Qwen could still see the choice, but the kernel would block the write.
 
 ## Changes to a schedule
 
@@ -70,7 +70,7 @@ A proposal can reassign existing goals. It cannot add a goal or change the tools
 
 The first Gemini call reviews two training runs. It receives the current schedule, goal checks, choice counts, observed results, input sizes, call counts and stop reasons. It must cite two runs to support a diagnosis. A second Gemini call can propose up to two edits. Either call can abstain.
 
-The controller applies each proposed edit separately to the original schedule. For example, it tested `view` and `compact` against the same original schedule. It did not combine them.
+The [controller](repair_runtime/metaharness.py) applies each proposed edit separately to the original schedule. For example, it tested `view` and `compact` against the same original schedule. It did not combine them.
 
 The controller runs each training and development case under both schedules. It resets the inventory before each run. It then repeats the comparison with the schedules in reverse order.
 

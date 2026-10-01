@@ -6,13 +6,28 @@ I built a small meta-harness after reading about [Ontology as a Kernel (OaK)](ht
 
 In the warehouse simulation, **a smaller menu saved input tokens**. Under a limit I set, **splitting the loop let the agent finish** at the cost of an extra model call. I also [tried the split in AppWorld](#a-separate-check-in-appworld).
 
+## Try the loop locally
+
+I used Python 3.12 on macOS. From the repository root, run the [offline demo](examples/demo.py) with a fixed test actor. It needs no model or account.
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m examples.demo
+.venv/bin/python -m unittest discover -s tests
+```
+
+Look at the last two rows. The one-loop run stops at `CONTEXT_LIMIT` after one write. The split completes both writes. The demo measures the choices and input sizes. The token counts below come from separate Qwen runs.
+
+[Run with Qwen, Gemini or AppWorld](RUN.md) · [Inspect the kernel](kernel/runtime.py) · [Read the controller](repair_runtime/metaharness.py)
+
 ## Start with one loop
 
 > Put one unit of the requested item in ambient storage and one unit of the requested item in cold storage. Leave everything else unchanged.
 
-The **harness** reads stock with `shop:inventory`. It asks a local Qwen model to choose a numbered action, checks permission and runs the action if allowed. It reads the inventory again before the next step.
+The [ReAct harness](kernel/react.py) reads stock with `shop:inventory`. It asks a local Qwen model to choose a numbered action, checks permission and runs the action if allowed. It reads the inventory again before the next step.
 
-I allowed one kind of write. `shop:replenish(sku)` adds a unit to one item. The eight choices are eight possible arguments to that tool. The kernel blocks a second unit, even if Qwen can see that option. An independent final check compares all eight items with the expected inventory.
+The [warehouse binding](kernel/bindings.py) allows one kind of write. `shop:replenish(sku)` adds a unit to one item. The eight choices are eight possible arguments to that tool. The kernel blocks a second unit, even if Qwen can see that option. An independent final check compares all eight items with the expected inventory.
 
 ## Where the ontology fits
 
@@ -63,7 +78,7 @@ I tested `view`, `compact` and `split` in the warehouse. Only software tests cov
 
 ### How the controller chooses a change
 
-One Gemini call looks for recurring problems in goal checks, choice counts, input sizes and stop reasons. It must cite two training runs. A separate Gemini call can suggest up to two edits. Either call can abstain. The controller tests each proposal against the original schedule. It does not search every valid schedule.
+One Gemini call looks for recurring problems in goal checks, choice counts, input sizes and stop reasons. It must cite two training runs. A separate Gemini call can suggest up to two edits. Either call can abstain. The controller [tests each proposal](tests/test_operators.py) against the original schedule. It does not search every valid schedule.
 
 I set the priorities in code. The controller compares **failed runs, denied actions, Qwen calls, tool calls and observation bytes**, in that order. At the first difference, the lower count wins. A tie keeps the original. Bytes measure the JSON prepared for Qwen. Tokens are a separate measurement.
 
@@ -123,7 +138,7 @@ On two reserved cases, the original passed neither and the split passed both. Qw
 
 ## A separate check in AppWorld
 
-I chose three [AppWorld](https://github.com/StonyBrookNLP/appworld) training variants of one phone task. Each had two goals. The agent had to move the named alarm to a new time (`reschedule`) and turn off all other alarms (`disable`).
+For the [alarm pilot](examples/appworld_alarm_pilot.py), I chose three [AppWorld](https://github.com/StonyBrookNLP/appworld) training variants of one phone task. Each had two goals. The agent had to move the named alarm to a new time (`reschedule`) and turn off all other alarms (`disable`).
 
 My code calculated the time and listed the required updates. Qwen chose their order. I compared one loop with two stages, first `reschedule`, then `disable`. I ran each pair in both orders, using fresh worlds and AppWorld's official evaluator. I removed the 512-byte limit.
 
@@ -142,4 +157,4 @@ I chose both schedules in advance. The controller needs two training cases and t
 - **Which part of the split helped?** It changed both the goal text and the action history. I didn't isolate their effects.
 - **Would this work on harder tasks?** Each warehouse experiment used six variations of one order. Only item identifiers and row order varied. The AppWorld pilot had no held-out tasks. I would need a much larger study with more varied tasks to answer that.
 
-This repository contains my study, the task configuration and selected measurements. The runtime and full run archive are separate.
+I included the code for these experiments, the tests and selected measurements. The original run archives and AppWorld data stay local.
