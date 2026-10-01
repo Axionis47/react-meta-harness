@@ -1,0 +1,12 @@
+# Official MCP-capable AppWorld source, isolated from the base ReAct environment.
+appworld[mcp] @ https://github.com/StonyBrookNLP/appworld/archive/42b5bcf3cd334fee33f0c37c02070a9f5807add5.zip
+mcp==1.30.0
+jsonschema==4.25.1
+# AppWorld patches a private Pydantic method; 2.14 changes its signature.
+pydantic==2.12.5
+fastapi==0.121.3
+starlette==0.50.0
+sqlalchemy==2.0.45
+sqlmodel==0.0.27
+pyshacl==0.31.0
+rdflib==7.6.0
