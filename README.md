@@ -1,10 +1,18 @@
-# What does a ReAct agent need to see?
+# Can a controller improve a ReAct loop?
 
-I started with a simple ReAct loop and a small warehouse task. The agent had to restock two items and leave the other six alone. Why was I showing it all eight?
+I started this personal experiment after reading [Ontology as a Kernel (OaK)](https://arxiv.org/html/2608.22974v1#S3) and learning about [bilevel optimisation](https://arxiv.org/pdf/1705.06270#page=2). I wanted to see if a controller could use past runs to improve the software around an agent. That software is the *harness*.
 
-I built a small meta-harness after reading about [Ontology as a Kernel (OaK)](https://arxiv.org/html/2608.22974v1#S3) and learning about [bilevel optimisation](https://arxiv.org/pdf/1705.06270#page=2). It's a personal experiment. I wanted to see if a controller could use the record of a run to improve the loop itself.
+For me, the simplest primitive worth testing was the **ReAct loop**. The agent observes the current state, chooses an action and checks what changed. In my warehouse simulation, it had to restock two items and leave the other six alone. Why was I showing it all eight?
 
-In the warehouse simulation, **a smaller menu saved input tokens**. Under a limit I set, **splitting the loop let the agent finish** at the cost of an extra model call. I also [tried the split in AppWorld](#a-separate-check-in-appworld).
+**A smaller menu saved input tokens.** When I imposed a limit on the size of each observation, **splitting the loop let the agent finish** at the cost of an extra model call. I also [tried the split in AppWorld](#a-separate-check-in-appworld).
+
+## Why I chose a smaller model
+
+I built this on my own with limited compute and a small budget for model calls. I ran [Qwen3 8B](config/models.toml) locally in the inner loop so I could repeat each order under different settings. I used Gemini only in the outer loop to review runs and suggest changes. A Python controller tested each suggestion.
+
+I thought a smaller model might make mistakes that a better harness could help it avoid. A more capable model might already get every order right.
+
+In [the first experiment](#experiment-1-which-items-should-qwen-see), Qwen itself passed both reserved orders under all four configurations. That left no room to improve the pass rate. I could still measure the reduction in input tokens. I didn't compare model sizes.
 
 ## Try the loop locally
 
@@ -134,7 +142,7 @@ The first loop focused on ambient storage but still offered both actions. The co
 
 **Did the split create a subagent?** No. Both stages ran in sequence inside the inner loop. They shared one model and a budget of four turns and 12 tool calls. In [subagent delegation](https://code.claude.com/docs/en/sub-agents#chain-subagents), a parent assigns work to another agent and receives a result.
 
-On two reserved cases, the original passed neither and the split passed both. Qwen usage rose from 406 to 690 tokens. Counting tokens alone would have rewarded stopping halfway.
+On two reserved cases, the original passed neither and the split passed both. Qwen usage rose from 406 to 690 tokens.
 
 ## A separate check in AppWorld
 
@@ -150,6 +158,14 @@ My code calculated the time and listed the required updates. Qwen chose their or
 The [totals](appworld-pilot.json) exclude one setup pair. Each schedule made 22 updates. The order of updates matched in all six pairs. The split used **1,680 fewer input tokens**, a 19.5% reduction in total Qwen tokens.
 
 I chose both schedules in advance. The controller needs two training cases and two separate development cases. Repeating three tasks still gives me only three distinct cases. Automatic selection on AppWorld remains untested.
+
+## What I learned
+
+**The edits I allowed determined what the controller could fix.** Gemini suggested that the second model call was unnecessary. But I had designed the loop to choose one action per call, and the tool could restock only one item at a time. Two items required two calls. None of my five edits could change that.
+
+**A smaller menu can move the decision into the code.** I wrote the stock rule and the checks for each goal. With the filter and split together, those rules were enough to narrow the menu to one action. The lower token count tells me how much less text Qwen saw. It tells me little about its reasoning.
+
+**I needed to check completion before comparing costs.** Under the 512-byte limit, counting tokens alone would have rewarded stopping halfway. That's why the controller counts failures first.
 
 ## What I still don't know
 
