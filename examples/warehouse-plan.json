@@ -1,0 +1,14 @@
+{
+  "family": "orders",
+  "server_revision": "warehouse-stdio/1",
+  "namespace": "shop",
+  "cases": {"train": ["701", "702"], "development": ["703", "704"], "test": ["705", "706"]},
+  "tasks": {
+    "701": "Restock the requested ambient and cold items once.",
+    "702": "Add one unit to each requested SKU.",
+    "703": "Supply each requested item once.",
+    "704": "Replenish both requested items once.",
+    "705": "Restock the two requested SKUs once.",
+    "706": "Supply one unit of each requested item."
+  }
+}

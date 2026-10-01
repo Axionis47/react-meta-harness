@@ -1,0 +1,5 @@
+{"method":"run","arguments":{"case":"701","request_id":"sample"}}
+{"method":"run","arguments":{"case":"701","request_id":"sample"}}
+{"method":"trace","arguments":{"request_id":"sample","expression":["count",["traverse",["lookup","Step"],"selected","out"]]}}
+{"method":"definitions","arguments":{"request_id":"sample"}}
+{"method":"optimize","arguments":{}}
